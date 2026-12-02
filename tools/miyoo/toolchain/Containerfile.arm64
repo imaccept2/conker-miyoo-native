@@ -1,0 +1,32 @@
+# Native arm64 (Apple silicon) version of tools/toolchain/Containerfile: the same pinned tools,
+# with IDO 5.3 built from the source of the same ido-static-recomp release (v1.2), because that
+# release ships x86-64 Linux binaries only. Used by tools/miyoo/n64-build.sh. The result must
+# still be conker.us.z64 with sha1 4cbadd3c4e0729dec46af64ad018050eada4f47a.
+
+# gzip with Rare's pre-1.5 deflate behaviour (GPL-3.0-or-later), same pinned commit as upstream.
+FROM docker.io/library/ubuntu:20.04 AS gzip
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends autoconf automake autopoint build-essential ca-certificates gettext git rsync texinfo wget xz-utils && rm -rf /var/lib/apt/lists/*
+ARG GZIP_COMMIT=f6f21831c51dd3d13c98f536e836aa1b43a0b0b2
+RUN git clone https://github.com/mkst/gzip /src/gzip && cd /src/gzip && git checkout "$GZIP_COMMIT" \
+ && ./bootstrap --skip-po && ./configure --enable-rare-deflate && make -j"$(nproc)" && cp gzip /gzip-rare
+
+# IDO 5.3, statically recompiled from the IRIX binaries in decompals/ido-static-recomp v1.2.
+FROM docker.io/library/ubuntu:24.04 AS ido
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates git && rm -rf /var/lib/apt/lists/*
+ARG IDO_RECOMP_COMMIT=9c242adc890beef098020149d9554f48208f699d
+RUN git clone https://github.com/decompals/ido-static-recomp /src/ido && cd /src/ido \
+ && git checkout "$IDO_RECOMP_COMMIT" && git submodule update --init --recursive \
+ && make setup && make VERSION=5.3 RELEASE=1 -j"$(nproc)" && mkdir -p /opt/ido/5.3 && cp -r build/5.3/out/* /opt/ido/5.3/
+
+FROM docker.io/library/ubuntu:24.04
+COPY --from=gzip /gzip-rare /usr/local/bin/gzip-rare
+COPY --from=ido /opt/ido/5.3 /opt/ido/5.3
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y binutils-mips-linux-gnu build-essential git less libglib2.0-0t64 python-is-python3 python3 python3-pip python3-venv unzip wget cpp && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt /
+COPY tools/n64splat/requirements.txt /splat-req.txt
+COPY tools/toolchain/constraints.txt /constraints.txt
+RUN python3 -m pip install --break-system-packages --no-cache-dir -c /constraints.txt -r /requirements.txt -r /splat-req.txt 'pycparser<3'
+WORKDIR /conker

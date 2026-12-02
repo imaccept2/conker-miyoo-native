@@ -1,0 +1,56 @@
+RT_ZERO_ALLOC=1, test-only: the game's heap_alloc zero-fills each block's payload before the game gets it, so bytes
+the game never writes hold 0 on both sides (the native port's PORT_ZERO_ALLOC; tools/miyoo/diverge.sh DIVERGE_ZERO=1
+runs a build with it, REF_WORK ~/.cache/conker-ref-zero). Applied by tools/miyoo/ref-build.sh after rt-calltrace.patch,
+whose rt/rt_calltrace_objs.sh also makes the recompiled heap_alloc weak, so the wrapper in rt/rt_zeroalloc.c takes
+its name. Without RT_ZERO_ALLOC nothing changes: the wrapper only calls the original.
+
+diff -ruN a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -78,6 +78,7 @@
+ 	$(CC) $(CFLAGS_ARCH) -O2 -g -fno-strict-aliasing -fwrapv -fno-pie -w -Iaudio -c $< -o $@
+ 
+ # RT_CALLTRACE (rt/rt_calltrace.c): the traced routines' definitions are made weak in copies of their objects
+-$(BIN): $(RT) rt/rt.h rt/recomp.h rt/rt_calltrace.c rt/calltrace_fns.h rt/rt_calltrace_objs.sh $(GFXOBJ) $(AUDOBJ) $(wildcard $(OUT)/funcs/*.o)
+-	$(CC) $(CFLAGS) $(LDEXTRA) -no-pie -rdynamic -o $@ $(RT) rt/rt_calltrace.c $(GFXOBJ) $(AUDOBJ) $$(sh rt/rt_calltrace_objs.sh "$(patsubst %gcc,%,$(CC))" $(OUT)/funcs $(OUT)/calltrace) $(LDGFX) -lm
++# (and heap_alloc's, for RT_ZERO_ALLOC: rt/rt_zeroalloc.c)
++$(BIN): $(RT) rt/rt.h rt/recomp.h rt/rt_calltrace.c rt/rt_zeroalloc.c rt/calltrace_fns.h rt/rt_calltrace_objs.sh $(GFXOBJ) $(AUDOBJ) $(wildcard $(OUT)/funcs/*.o)
++	$(CC) $(CFLAGS) $(LDEXTRA) -no-pie -rdynamic -o $@ $(RT) rt/rt_calltrace.c rt/rt_zeroalloc.c $(GFXOBJ) $(AUDOBJ) $$(sh rt/rt_calltrace_objs.sh "$(patsubst %gcc,%,$(CC))" $(OUT)/funcs $(OUT)/calltrace) $(LDGFX) -lm
+ .DEFAULT_GOAL := $(BIN)
+diff -ruN a/rt/rt_calltrace_objs.sh b/rt/rt_calltrace_objs.sh
+--- a/rt/rt_calltrace_objs.sh
++++ b/rt/rt_calltrace_objs.sh
+@@ -8,7 +8,8 @@
+ mkdir -p "$out"
+ "${tools}nm" -A --defined-only "$in"/*.o > "$out/defs.txt"
+ : > "$out/edits.txt"
+-for f in $(sed -n 's/^ *X([A-Za-z_0-9]*, \([0-9A-F]\{8\}\), ".*/func_\1/p' rt/calltrace_fns.h) random_u32 random_float; do
++# and func_10003C6C: heap_alloc, which rt/rt_zeroalloc.c wraps (RT_ZERO_ALLOC)
++for f in $(sed -n 's/^ *X([A-Za-z_0-9]*, \([0-9A-F]\{8\}\), ".*/func_\1/p' rt/calltrace_fns.h) random_u32 random_float func_10003C6C; do
+     line=$(grep " T $f\$" "$out/defs.txt" | head -1)
+     [ -n "$line" ] || { echo "rt_calltrace_objs.sh: $f is not defined in $in" >&2; exit 1; }
+     obj=${line%%:*}
+diff -ruN a/rt/rt_zeroalloc.c b/rt/rt_zeroalloc.c
+--- /dev/null
++++ b/rt/rt_zeroalloc.c
+@@ -0,0 +1,20 @@
++/* RT_ZERO_ALLOC=1, test-only: heap_alloc (the game's allocator, init/Heap/Allocator, 0x10003C6C) zero-fills each
++ * block's payload before the game gets it, so bytes the game never writes hold 0 instead of each runtime's
++ * leftovers: the native port's PORT_ZERO_ALLOC (port/platform/boot.c; tools/miyoo/diverge.sh DIVERGE_ZERO=1).
++ * rt/rt_calltrace_objs.sh makes the recompiled heap_alloc weak with an alias ct_orig_func_10003C6C, so this wrapper
++ * takes its name. Without RT_ZERO_ALLOC nothing changes: it only calls the original. */
++#include <stdlib.h>
++#include <string.h>
++#include "rt.h"
++
++void ct_orig_func_10003C6C(uint8_t *rdram, recomp_context *ctx);
++void func_10003C6C(uint8_t *rdram, recomp_context *ctx) {
++    static int zero = -1;
++    uint32_t p;
++    if (zero < 0) zero = getenv("RT_ZERO_ALLOC") != NULL;
++    ct_orig_func_10003C6C(rdram, ctx);
++    p = (uint32_t)ctx->r2;
++    /* the block header before the payload: next, prev, taggedSize (tag << 24 | payload size); whole words, so the
++     * runtime's word-swapped byte order does not matter */
++    if (zero && p) memset((void *)(uintptr_t)p, 0, RW(p - 4) & 0xFFFFFF);
++}

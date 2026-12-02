@@ -1,0 +1,253 @@
+# Cold start to the chapter Bats Tower through the pub menu's CHAPTERS list, then about 2,450 frames of play there
+# (format: port/platform/input_script.c). Frames are graphics frames.
+#
+# Needs no save: the chapters are unlocked by the cheat WELDERSBENCH, typed in OPTIONS -> CHEATS on a fresh
+# start (it sets bit 0x8000 of the cheat flags at 0x800E9D00, which makes every CHAPTERS entry selectable; the
+# flags live in RAM only and are cleared at boot). Both runtimes start with an empty EEPROM.
+#
+# --- the intro, as skip-intro.txt (the pub menu, on GAME 1, from about frame 1290) ---
+200 A 0 0
+204 - 0 0
+280 A 0 0
+284 - 0 0
+1250 START 0 0
+1254 - 0 0
+# --- the pub menu: stick right twice, GAME 1 -> MULTI -> OPTIONS ---
+1320 - 80 0
+1324 - 0 0
+1400 - 80 0
+1404 - 0 0
+# A: enter OPTIONS (its page is up from about frame 1640, CHEATS selected)
+1600 A 0 0
+1604 - 0 0
+# open CHEATS: down x3, left x2, then A (an A alone here is ignored; this sequence opens the keyboard)
+1820 - 0 -80
+1824 - 0 0
+1830 - 0 -80
+1834 - 0 0
+1840 - 0 -80
+1844 - 0 0
+1850 - -80 0
+1854 - 0 0
+1860 - -80 0
+1864 - 0 0
+1870 A 0 0
+1874 - 0 0
+# --- type WELDERSBENCH and ENTER on the keyboard (6x6 grid, cursor from A; each key: stick moves, then A) ---
+# W: D D D L L
+1960 - 0 -80
+1964 - 0 0
+1970 - 0 -80
+1974 - 0 0
+1980 - 0 -80
+1984 - 0 0
+1990 - -80 0
+1994 - 0 0
+2000 - -80 0
+2004 - 0 0
+2010 A 0 0
+2014 - 0 0
+# E: U U U
+2020 - 0 80
+2024 - 0 0
+2030 - 0 80
+2034 - 0 0
+2040 - 0 80
+2044 - 0 0
+2050 A 0 0
+2054 - 0 0
+# L: D R
+2060 - 0 -80
+2064 - 0 0
+2070 - 80 0
+2074 - 0 0
+2080 A 0 0
+2084 - 0 0
+# D: U L L
+2090 - 0 80
+2094 - 0 0
+2100 - -80 0
+2104 - 0 0
+2110 - -80 0
+2114 - 0 0
+2120 A 0 0
+2124 - 0 0
+# E: R
+2130 - 80 0
+2134 - 0 0
+2140 A 0 0
+2144 - 0 0
+# R: D D R
+2150 - 0 -80
+2154 - 0 0
+2160 - 0 -80
+2164 - 0 0
+2170 - 80 0
+2174 - 0 0
+2180 A 0 0
+2184 - 0 0
+# S: D R
+2190 - 0 -80
+2194 - 0 0
+2200 - 80 0
+2204 - 0 0
+2210 A 0 0
+2214 - 0 0
+# B: U U U R
+2220 - 0 80
+2224 - 0 0
+2230 - 0 80
+2234 - 0 0
+2240 - 0 80
+2244 - 0 0
+2250 - 80 0
+2254 - 0 0
+2260 A 0 0
+2264 - 0 0
+# E: R R R
+2270 - 80 0
+2274 - 0 0
+2280 - 80 0
+2284 - 0 0
+2290 - 80 0
+2294 - 0 0
+2300 A 0 0
+2304 - 0 0
+# N: D D R R R
+2310 - 0 -80
+2314 - 0 0
+2320 - 0 -80
+2324 - 0 0
+2330 - 80 0
+2334 - 0 0
+2340 - 80 0
+2344 - 0 0
+2350 - 80 0
+2354 - 0 0
+2360 A 0 0
+2364 - 0 0
+# C: U U R
+2370 - 0 80
+2374 - 0 0
+2380 - 0 80
+2384 - 0 0
+2390 - 80 0
+2394 - 0 0
+2400 A 0 0
+2404 - 0 0
+# H: D L
+2410 - 0 -80
+2414 - 0 0
+2420 - -80 0
+2424 - 0 0
+2430 A 0 0
+2434 - 0 0
+# ENTER: D D D L L
+2440 - 0 -80
+2444 - 0 0
+2450 - 0 -80
+2454 - 0 0
+2460 - 0 -80
+2464 - 0 0
+2470 - -80 0
+2474 - 0 0
+2480 - -80 0
+2484 - 0 0
+2490 A 0 0
+2494 - 0 0
+# the code is accepted at frame ~2494 (0x800E9D00 = 0x8000)
+# B: leave the keyboard
+2540 B 0 0
+2544 - 0 0
+# B: leave OPTIONS
+2620 B 0 0
+2624 - 0 0
+# stick right: CHAPTERS
+2720 - 80 0
+2724 - 0 0
+# A: enter CHAPTERS (the list shows HUNGOVER)
+2820 A 0 0
+2824 - 0 0
+# stick right: the next chapter (WINDY)
+2920 - 80 0
+2924 - 0 0
+# stick right: the next chapter (BATS TOWER)
+3040 - 80 0
+3044 - 0 0
+# A: start Bats Tower (its first entry, MRS CATFISH: level 7, LEVEL_W1_DOG_FISH)
+3160 A 0 0
+3164 - 0 0
+# --- Bats Tower: the opening cutscene (the catfish sisters hire Conker) plays from about frame 3300 to 6505
+# (scene time 0 to 6400 ticks, 2 per frame); it cannot be skipped on a fresh start (L skips only cutscenes already
+# played, cutscene_canSkip), so the replay waits; Conker is under control by the water after it; play from frame
+# 6650 ---
+# walk forward
+6650 - 0 80
+# walk right
+6800 - 80 0
+# walk back towards the camera
+6950 - 0 -80
+# walk left
+7100 - -80 0
+7250 - 0 0
+# a running jump forward
+7270 A 0 60
+7276 - 0 60
+7320 - 0 0
+# jump, then A again held in the air (the tail spin hover)
+7340 A 0 0
+7346 - 0 0
+7354 A 0 0
+7414 - 0 0
+# camera: C-left twice, C-right twice, then R
+7440 CL 0 0
+7444 - 0 0
+7480 CL 0 0
+7484 - 0 0
+7520 CR 0 0
+7524 - 0 0
+7560 CR 0 0
+7564 - 0 0
+7600 R 0 0
+7604 - 0 0
+# run diagonally, forward and right
+7640 - 60 60
+7840 - 0 0
+# Z (crouch) for 40 frames, then B
+7850 Z 0 0
+7890 - 0 0
+7900 B 0 0
+7904 - 0 0
+# turn on the spot and walk in circles: a new direction every 25 frames, two turns
+7940 - 0 80
+7965 - 56 56
+7990 - 80 0
+8015 - 56 -56
+8040 - 0 -80
+8065 - -56 -56
+8090 - -80 0
+8115 - -56 56
+8140 - 0 80
+8165 - 56 56
+8190 - 80 0
+8215 - 56 -56
+8240 - 0 -80
+8265 - -56 -56
+8290 - -80 0
+8315 - -56 56
+# a long walk forward (into whatever is in the way)
+8340 - 0 80
+# a jump at the end of it
+8640 A 0 80
+8646 - 0 80
+# walk left
+8680 - -80 0
+# C-up and C-down, then walk back towards the camera
+8790 CU 0 0
+8794 - 0 0
+8820 CD 0 0
+8824 - 0 0
+8850 - 0 -80
+9050 - 0 0
+# the replay ends at frame 9100
+9100 - 0 0

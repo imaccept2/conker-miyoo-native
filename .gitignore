@@ -1,0 +1,34 @@
+# ROMs: never commit game data
+*.z64
+*.n64
+*.v64
+
+# Build outputs (make extract / make)
+/assets/
+/extracted/
+/rzip/
+/build/
+/conker/asm/
+/conker/assets/
+/conker/build/
+/conker/expected/
+*.bin
+*.o
+*.gz
+*.ok
+*.ld
+*_auto.txt
+__pycache__/
+
+# Local maintainer state and tools
+/tools/gzip
+/tools/decomp-permuter/
+/.nearmiss/
+/.mw_land.lock
+build-inner.log
+
+# Miyoo port build outputs
+/port/build/
+
+# agent worktrees (Claude Code)
+.claude/worktrees/

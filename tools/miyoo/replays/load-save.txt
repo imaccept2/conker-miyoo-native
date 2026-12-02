@@ -1,0 +1,12 @@
+# Load a save (format: port/platform/input_script.c). Start with a save file (PORT_SAVE / CONKER_SAVE) holding
+# chapter1.txt's saves; skip the intro as skip-intro.txt, open the pub menu, A on GAME 1, A on its first entry.
+200 A     0 0
+204 -     0 0
+280 A     0 0
+284 -     0 0
+1250 START 0 0
+1254 -     0 0
+1340 A     0 0
+1344 -     0 0
+1420 A     0 0
+1424 -     0 0

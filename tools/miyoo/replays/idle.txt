@@ -1,0 +1,3 @@
+# No input: the controller stays at rest for the whole run (format: port/platform/input_script.c).
+# A run with this script must match a run without PORT_INPUT / RT_INPUT.
+0 - 0 0

@@ -1,0 +1,152 @@
+Flush-to-zero in the reference runtime (always on, no switch): as the N64's FPU under libultra, and as the native
+port (port/platform/host_fpu.c), main() sets FPSCR.FZ (bit 24) before any thread or context exists, and each
+thread checks it at its entry (the game's coroutines; the render, worker, clock, present and audio threads): a
+thread without it logs its name and aborts. No other FPSCR bit changes..
+
+diff -ruN a/gfx2/conker_port.c b/gfx2/conker_port.c
+--- a/gfx2/conker_port.c
++++ b/gfx2/conker_port.c
+@@ -243,8 +243,10 @@
+ static int sTaskPending, sBusy, sThreaded = -1;
+ static int sDone; /* frames finished and not yet reported to the game */
+ 
++void rt_fpu_check(const char* thread); /* rt/rt_main.c: aborts unless flush-to-zero is set */
+ static void *render_main(void *arg) {
+     (void) arg;
++    rt_fpu_check("render"); /* flush-to-zero, inherited from main (rt-ftz.patch) */
+     pthread_setname_np(pthread_self(), "conker-render");
+     for (;;) {
+         pthread_mutex_lock(&sRLock);
+diff -ruN a/gfx2/vanilla/gfx_sdl12.c b/gfx2/vanilla/gfx_sdl12.c
+--- a/gfx2/vanilla/gfx_sdl12.c
++++ b/gfx2/vanilla/gfx_sdl12.c
+@@ -758,8 +758,10 @@
+ extern void hh_pace_wait_slot(void);
+ extern void hh_pace_flipped(uint32_t t0, uint32_t t1);
+ extern void hh_pace_set_divisor(int d);
++void rt_fpu_check(const char* thread); /* rt/rt_main.c: aborts unless flush-to-zero is set */
+ static int present_thread(void *arg) {
+     (void)arg;
++    rt_fpu_check("present"); /* flush-to-zero, inherited from main (rt-ftz.patch) */
+     SDL_mutexP(sPresentLock);
+     for (;;) {
+         while (!sPresentPending) SDL_CondWait(sPresentCond, sPresentLock);
+diff -ruN a/gfx2/vanilla/miyoo_clock.c b/gfx2/vanilla/miyoo_clock.c
+--- a/gfx2/vanilla/miyoo_clock.c
++++ b/gfx2/vanilla/miyoo_clock.c
+@@ -290,8 +290,10 @@
+     if (k > 0) { if (k < (int) sizeof(line) && line[k - 1] == ',') line[k - 1] = 0; MIYOO_CLOCK_LOG("%s\n", line); }
+ }
+ 
++void rt_fpu_check(const char* thread); /* rt/rt_main.c: aborts unless flush-to-zero is set */
+ static void *watch_main(void *unused) {
+     (void) unused;
++    rt_fpu_check("clock watch"); /* flush-to-zero, inherited from main (rt-ftz.patch) */
+     long long prev = ns_of(CLOCK_MONOTONIC), prev_boot = ns_of(CLOCK_BOOTTIME), next = prev;
+     for (;;) {
+         usleep(WATCH_TICK_US);
+diff -ruN a/gfx2/vanilla/miyoo_worker.c b/gfx2/vanilla/miyoo_worker.c
+--- a/gfx2/vanilla/miyoo_worker.c
++++ b/gfx2/vanilla/miyoo_worker.c
+@@ -85,8 +85,10 @@
+     sched_setaffinity(0, sizeof(set), &set);
+ }
+ 
++void rt_fpu_check(const char* thread); /* rt/rt_main.c: aborts unless flush-to-zero is set */
+ static void *worker_main(void *unused) {
+     (void) unused;
++    rt_fpu_check("renderer worker"); /* flush-to-zero, inherited from main (rt-ftz.patch) */
+     miyoo_worker_pin_self(1);
+     int seen = 0;
+     for (;;) {
+diff -ruN a/miyoo/conker_miyoo.c b/miyoo/conker_miyoo.c
+--- a/miyoo/conker_miyoo.c
++++ b/miyoo/conker_miyoo.c
+@@ -104,9 +104,11 @@
+     }
+ }
+ 
++void rt_fpu_check(const char* thread); /* rt/rt_main.c: aborts unless flush-to-zero is set */
+ static void *present_main(void *arg) {
+     static uint32_t frame[SRC_W * SRC_H];
+     (void) arg;
++    rt_fpu_check("present"); /* flush-to-zero, inherited from main (rt-ftz.patch) */
+     pthread_setname_np(pthread_self(), "conker-present");
+     for (;;) {
+         pthread_mutex_lock(&sLock);
+@@ -204,9 +206,11 @@
+ static pthread_t sAThread;
+ static int sDsp = -1, sAQuit, sARate, sAStarved = 1;
+ 
++void rt_fpu_check(const char* thread); /* rt/rt_main.c: aborts unless flush-to-zero is set */
+ static void *audio_main(void *arg) {
+     int16_t block[AUDIO_BLOCK * 2];
+     (void) arg;
++    rt_fpu_check("audio"); /* flush-to-zero, inherited from main (rt-ftz.patch) */
+     pthread_setname_np(pthread_self(), "conker-audio");
+     while (!sAQuit) {
+         pthread_mutex_lock(&sALock);
+diff -ruN a/rt/rt.h b/rt/rt.h
+--- a/rt/rt.h
++++ b/rt/rt.h
+@@ -37,6 +37,10 @@
+ extern uint64_t rt_now;
+ extern const uint8_t* rt_rom; extern size_t rt_rom_size;
+ void rt_fatal(const char* fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
++/* The N64's float settings (rt-ftz.patch): rt_fpu_set_ftz() sets the ARM's flush-to-zero bit first thing in
++ * main(); every thread calls rt_fpu_check(its name) at its entry (it aborts when the bit is clear). */
++void rt_fpu_set_ftz(void);
++void rt_fpu_check(const char* thread); /* rt/rt_main.c: aborts unless flush-to-zero is set */
+ void rt_mem_init(void);
+ void rt_boot(void (*entry)(uint8_t*, recomp_context*));
+ void rt_run(void);
+diff -ruN a/rt/rt_core.c b/rt/rt_core.c
+--- a/rt/rt_core.c
++++ b/rt/rt_core.c
+@@ -310,6 +310,9 @@
+ 
+ static void thread_main(void) {
+     RtThread* t = cur;
++    char name[32];
++    snprintf(name, sizeof name, "game %08x", (unsigned) t->os);
++    rt_fpu_check(name); /* the context's FPSCR, captured by getcontext after main set flush-to-zero */
+     recomp_func_t* fn = t->fn ? t->fn : get_function((int32_t)t->entry);
+     fn(NULL, &t->ctx);
+     t->state = T_DEAD;
+diff -ruN a/rt/rt_main.c b/rt/rt_main.c
+--- a/rt/rt_main.c
++++ b/rt/rt_main.c
+@@ -96,7 +96,33 @@
+             (t2 - t1) * 1e9 / (bytes_iters * 4000.0), acc);
+ }
+ 
++/* libultra runs the N64's FPU with denormal results flushed to zero: FPSCR.FZ (bit 24) here, set before any
++ * thread or context exists (pthreads copy their creator's FPSCR, ucontext coroutines the one getcontext saw);
++ * no other bit changes (rounding stays round-to-nearest). As the native port's port/platform/host_fpu.c. */
++#if defined(__arm__)
++static unsigned rt_read_fpscr(void) {
++    unsigned v;
++    __asm__ volatile("vmrs %0, fpscr" : "=r"(v));
++    return v;
++}
++void rt_fpu_set_ftz(void) {
++    __asm__ volatile("vmsr fpscr, %0" : : "r"(rt_read_fpscr() | (1u << 24)) : "memory");
++    rt_fpu_check("main");
++}
++void rt_fpu_check(const char* thread) {
++    unsigned v = rt_read_fpscr();
++    if (!(v & (1u << 24))) {
++        fprintf(stderr, "[fpu] flush-to-zero is off in thread %s (FPSCR %08x)\n", thread, v);
++        abort();
++    }
++}
++#else /* the x86 desktop build keeps its float settings: comparisons use the ARM build */
++void rt_fpu_set_ftz(void) {}
++void rt_fpu_check(const char* thread) { (void) thread; }
++#endif
++
+ int main(int argc, char** argv) {
++    rt_fpu_set_ftz();
+     if (argc < 2) {
+         fprintf(stderr, "usage: %s <rom.z64> [VIs to run]\n", argv[0]);
+         return 2;

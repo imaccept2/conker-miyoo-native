@@ -1,0 +1,12 @@
+# Skip the intro to the pub menu (format: port/platform/input_script.c). Fresh save, cold start.
+# The logo screens take A only (save_updateStartupScene), START does nothing there; the N64 logo and
+# Conker scenes cannot be skipped after a cold start; the pub scene outside skips on any button.
+# A: the legal text ends at once (frame ~210 instead of ~250)
+200 A     0 0
+204 -     0 0
+# A: the Nintendo logo ends early (~330 instead of ~420); everything after comes ~100 frames sooner
+280 A     0 0
+284 -     0 0
+# START during the pub scene outside: the pub menu ("GAME 1") from about frame 1290 (~1850 without input)
+1250 START 0 0
+1254 -     0 0

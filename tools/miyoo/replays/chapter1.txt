@@ -1,0 +1,102 @@
+# Cold start to the first chapter (Hungover) and about 2,600 frames of play there (format:
+# port/platform/input_script.c). Fresh save, cold start. Frames are graphics frames.
+#
+# Nothing in the opening of a new game can be skipped: START pauses it (QUIT / CONT, the cursor on CONT),
+# A and B do nothing, and speech bubbles advance on their own. So frames 1424..~13000 are watched, not played.
+#   ~1430-1500   black, then the opening credits (Nintendo presents, a Rareware game, starring Conker & Berri)
+#   ~2600-5000   throne room: King Conker, the court, the "Conker's Bad Fur Day" title at ~5000
+#   ~5100-6900   Berri at home, the answering machine; Conker on the phone in the pub
+#   ~7200-9300   the Cock and Plucker pub (speech bubbles), Conker leaves
+#   ~9300-10500  Conker outside in the rain, the Nasty/Nice sign, lost in the dark
+#   ~11000-12600 back in the throne room ("More milk, sire?"), the Panther King; static transition at ~12600
+#   ~12900       Conker wakes up hungover in the field ("Oh no!")
+#   ~13000       Conker is under control, standing in the field, facing the fence and the path
+#
+# --- the intro, as skip-intro.txt ---
+# A: the legal text ends at once (frame ~210 instead of ~250)
+200 A     0 0
+204 -     0 0
+# A: the Nintendo logo ends early
+280 A     0 0
+284 -     0 0
+# START during the pub scene outside: the pub menu ("GAME 1") from about frame 1290
+1250 START 0 0
+1254 -     0 0
+# --- the pub menu ---
+# A on GAME 1 (an empty slot): the corridor with "NEW GAME" from about frame 1400
+1340 A     0 0
+1344 -     0 0
+# A on NEW GAME: the opening starts (fades to black at ~1440)
+1420 A     0 0
+1424 -     0 0
+#
+# --- Hungover: play from frame 13200 (Conker idles from ~13000) ---
+# walk forward, towards the fence and the path
+13260 -     0 80
+# walk right
+13410 -     80 0
+# walk back towards the camera
+13530 -     0 -80
+# walk left
+13680 -     -80 0
+13830 -     0 0
+# a running jump forward
+13850 A     0 60
+13856 -     0 60
+13900 -     0 0
+# jump, then A again held in the air (the tail spin hover)
+13920 A     0 0
+13926 -     0 0
+13934 A     0 0
+13994 -     0 0
+# camera: C-left twice, C-right twice, then R
+14020 CL    0 0
+14024 -     0 0
+14060 CL    0 0
+14064 -     0 0
+14100 CR    0 0
+14104 -     0 0
+14140 CR    0 0
+14144 -     0 0
+14180 R     0 0
+14184 -     0 0
+# run diagonally, forward and right
+14220 -     60 60
+14420 -     0 0
+# Z (crouch) for 40 frames, then B
+14430 Z     0 0
+14470 -     0 0
+14480 B     0 0
+14484 -     0 0
+# turn on the spot and walk in circles: a new direction every 25 frames, two turns
+14520 -     0 80
+14545 -     56 56
+14570 -     80 0
+14595 -     56 -56
+14620 -     0 -80
+14645 -     -56 -56
+14670 -     -80 0
+14695 -     -56 56
+14720 -     0 80
+14745 -     56 56
+14770 -     80 0
+14795 -     56 -56
+14820 -     0 -80
+14845 -     -56 -56
+14870 -     -80 0
+14895 -     -56 56
+# a long walk forward (into whatever is in the way)
+14920 -     0 80
+# a jump at the end of it
+15220 A     0 80
+15226 -     0 80
+15260 -     -80 0
+# C-up and C-down, then walk back towards the camera
+15460 CU    0 0
+15464 -     0 0
+15490 CD    0 0
+15494 -     0 0
+15520 -     0 -80
+15720 -     0 0
+# the replay ends at frame 15800 (31,600 retraces)
+15800 -     0 0

@@ -1,0 +1,71 @@
+# func	rule	evidence   (proofs that tools/accounting.py cannot compute from the instructions)
+# a = source-identical with the SDK's .s assembled by IDO 5.3; c = uninitialised-register read; s = search tier
+sqrtf	a	ultralib src/gu/sqrtf.s (LEAF(sqrtf); sqrt.s fv0,fa0; j ra; END) assembles to 03E00008 46006004 00000000 00000000, equal to all 4 target words in conker/asm/libultra/gu/sqrtf.s (ROM 0x26530-0x2653C), no relocations, nothing masked. TWO CAVEATS the orchestrator should weigh: (1) it
+__osEnqueueThread	a	Source: ultralib src/os/exceptasm.s, LEAF(__osEnqueueThread), built with -DBUILD_VERSION=VERSION_G -D_FINALROM -DNDEBUG (VERSION_L gives the same result). It assembles to 19 words and the target is 19 words (ROM 0x79D8-0x7A20); all 19 are equal, with no relocations in the function so
+__osPopThread	a	Source: ultralib src/os/exceptasm.s, LEAF(__osPopThread), built with -DBUILD_VERSION=VERSION_G -D_FINALROM -DNDEBUG (VERSION_L gives the same result). It assembles to 5 words and the target is 5 words (ROM 0x7A24-0x7A34: 8C820000 8C590000 AC990000 03E00008 00000000); all 5 are equal,
+bzero	a	ultralib src/*/bzero.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+__osSetFpcCsr	a	ultralib src/*/setfpccsr.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+bcopy	a	ultralib src/*/bcopy.s (-O2) assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+__osDisableInt	a	ultralib src/*/interrupt.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+__osRestoreInt	a	ultralib src/*/interrupt.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+osInvalDCache	a	ultralib src/*/invaldcache.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+osInvalICache	a	ultralib src/*/invalicache.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+osMapTLB	a	ultralib src/*/maptlb.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+__osProbeTLB	a	ultralib src/*/probetlb.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+__osSetSR	a	ultralib src/*/setsr.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+osUnmapTLB	a	ultralib src/*/unmaptlb.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+osWritebackDCache	a	ultralib src/*/writebackdcache.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+osWritebackDCacheAll	a	ultralib src/*/writebackdcacheall.s assembled by IDO 5.3 cc (as0+as1, -O1 unless noted) is byte-identical
+boot_invalidateTlbEntries	c	reads ['61F8', 'mfc0', '$t0, $10 /* handwritten instruction */', '10'] before any write; not an ABI input
+func_150A8918	c	reads ['D5DC8', 'lh', '$t7, 0x0($s0)', 's0'], ['D5DD4', 'and', '$s3, $t2, $t3', 't3'], ['D5DD8', 'addu', '$t6, $s3, $s2', 's2'] before any write; not an ABI input
+func_150A8A18	c	reads ['D5ECC', 'sw', '$t0, %lo(D_80088550)($at)', 't0'], ['D5ED4', 'sw', '$t1, %lo(D_8008856C)($at)', 't1'], ['D5ED8', 'bnez', '$t4, .L150A8A38', 't4'] before any write; not an ABI input
+math_triBoxSign3	c	reads ['D7C28', 'sub.s', '$f10, $f7, $f10', 'f7'], ['D7C28', 'sub.s', '$f10, $f7, $f10', 'f10'], ['D7C2C', 'sub.s', '$f11, $f8, $f11', 'f8'] before any write; not an ABI input
+math_triBoxBevel3D	c	reads ['D7A58', 'add.s', '$f6, $f0, $f1', 'f0'], ['D7A58', 'add.s', '$f6, $f0, $f1', 'f1'], ['D7A60', 'add.s', '$f7, $f3, $f4', 'f3'] before any write; not an ABI input
+math_storeTriPlane	c	reads ['D7E50', 'sub.s', '$f4, $f24, $f27', 'f24'], ['D7E50', 'sub.s', '$f4, $f24, $f27', 'f27'], ['D7E54', 'sub.s', '$f8, $f25, $f31', 'f31'] before any write; not an ABI input
+math_triBoxCheckPoint	c	reads ['D7AF4', 'sub.s', '$f3, $f6, $f9', 'f9'], ['D7AF4', 'sub.s', '$f3, $f6, $f9', 'f6'], ['D7AF8', 'sub.s', '$f4, $f7, $f10', 'f7'] before any write; not an ABI input
+func_150A5828	c	reads ['D2CD8', 'andi', '$t4, $t4, 0xFFFE', 't4'], ['D2CE0', 'sdc1', '$f4, 0x0($a1)', 'f4'] before any write; not an ABI input
+math_triCubeOverlap	c	reads ['D7ED8', 'mov.s', '$f3, $f23', 'f23'], ['D7EDC', 'mov.s', '$f4, $f24', 'f24'], ['D7EE4', 'mov.s', '$f5, $f25', 'f25'] before any write; not an ABI input
+math_triBoxCheckLine	c	reads ['D7B34', 'andi', '$t0, $v1, 0x3', 'v1'], ['D7B3C', 'andi', '$t0, $v1, 0x1', 'v1'] before any write; not an ABI input
+math_triBoxBevel2D	c	reads ['D7984', 'add.s', '$f6, $f0, $f1', 'f0'], ['D7984', 'add.s', '$f6, $f0, $f1', 'f1'], ['D7988', 'add.s', '$f7, $f3, $f4', 'f3'] before any write; not an ABI input
+osGetCount	c	reads ['24770', 'mfc0', '$v0, $9 /* handwritten instruction */', '9'] before any write; not an ABI input
+osSetIntMask	c	reads ['24880', 'mfc0', '$t4, $12 /* handwritten instruction */', '12'] before any write; not an ABI input
+osUnmapTLB	c	reads ['262D0', 'mfc0', '$t0, $10 /* handwritten instruction */', '10'] before any write; not an ABI input
+boot_inflateBlock	c	reads ['6384', 'slti', '$at, $fp, 0x3', 'fp'] before any write; not an ABI input
+boot_inflateDynamic	c	reads ['6430', 'slti', '$at, $fp, 0xE', 'fp'] before any write; not an ABI input
+boot_inflateStored	c	reads ['6828', 'mfc1', '$t2, $f17', 'f17'], ['682C', 'mfc1', '$t6, $f18', 'f18'], ['6830', 'mfc1', '$t7, $f16', 'f16'] before any write; not an ABI input
+__osGetSR	c	reads ['22A40', 'mfc0', '$v0, $12 /* handwritten instruction */', '12'] before any write; not an ABI input
+__osSetFpcCsr	c	reads ['22A50', 'cfc1', '$v0, $31', '31'] before any write; not an ABI input
+__osDisableInt	c	reads ['22DC0', 'mfc0', '$t0, $12 /* handwritten instruction */', '12'] before any write; not an ABI input
+__osRestoreInt	c	reads ['22DE0', 'mfc0', '$t0, $12 /* handwritten instruction */', '12'] before any write; not an ABI input
+func_150A76F0	c	reads ['D4BA0', 'andi', '$t4, $t4, 0xFF', 't4'] before any write; not an ABI input
+shadow_clipCodeVertex	c	reads ['D35EC', 'lh', '$t0, 0x0($t4)', 't4'], ['D35F0', 'lh', '$t1, 0x2($t4)', 't4'], ['D35F8', 'lh', '$t0, 0x4($t4)', 't4'] before any write; not an ABI input
+boot_huftBuild	c	reads ['6970', 'mtc1', '$s0, $f2', 's0'] before any write; not an ABI input
+boot_inflateCodes	c	reads ['6E00', 'mfc1', '$t3, $f16', 'f16'], ['6E04', 'mfc1', '$t5, $f18', 'f18'], ['6E08', 'mfc1', '$s4, $f17', 'f17'] before any write; not an ABI input
+func_150AD364	c	reads ['DA814', 'mfc1', '$t4, $f26', 'f26'], ['DA820', 'sll', '$gp, $t2, 2', 't2'], ['DA828', 'sll', '$gp, $t2, 3', 't2'] before any write; not an ABI input
+func_150A94DC	c	reads ['D698C', 'lbu', '$s3, 0x1($s0)', 's0'], ['D6994', 'addu', '$s7, $s4, $s5', 's5'], ['D6998', 'addu', '$s1, $v0, $s3', 'v0'] before any write; not an ABI input
+boot_drawGlyph	c	reads ['7D2C', 'or', '$t7, $t1, $zero', 't1'], ['7D30', 'addu', '$t8, $t2, $t7', 't2'], ['7D34', 'sll', '$t3, $t3, 3', 't3'] before any write; not an ABI input
+osMapTLBRdb	c	reads ['8120', 'mfc0', '$t0, $10 /* handwritten instruction */', '10'] before any write; not an ABI input
+osMapTLB	c	reads ['26310', 'mfc0', '$t0, $10 /* handwritten instruction */', '10'] before any write; not an ABI input
+__osProbeTLB	c	reads ['273D0', 'mfc0', '$t0, $10 /* handwritten instruction */', '10'], ['27400', 'mfc0', '$t3, $0 /* handwritten instruction */', '0'] before any write; not an ABI input
+mp3_getBitsReg	c	reads ['225DE4', 'andi', '$t2, $t0, 0x7', 't0'], ['225DE8', 'add', '$t2, $t2, $s1 /* handwritten instruction */', 's1'], ['225DF4', 'andi', '$t2, $t0, 0x7', 't0'] before any write; not an ABI input
+func_150A515C	c	reads ['D2628', 'beq', '$t0, $v0, .L150A51A8', 'v0'] before any write; not an ABI input
+func_150A5708	c	reads ['D2BBC', 'lb', '$t2, 0x0($t1)', 't1'], ['D2BC0', 'lb', '$t3, 0x1($t1)', 't1'], ['D2BCC', 'and', '$t2, $t2, $fp', 'fp'] before any write; not an ABI input
+gfx_clipCodePoint	c	reads ['D2F68', 'mtc1', '$t0, $f18', 't0'], ['D2F6C', 'mtc1', '$t1, $f30', 't1'], ['D2F78', 'mul.s', '$f12, $f18, $f2', 'f2'] before any write; not an ABI input
+mp3_decodeHuffCode	c	reads ['225D20', 'andi', '$t4, $t0, 0x7', 't0'], ['225D4C', 'addi', '$t2, $s5, 0x2200 /* handwritten instruction */', 's5'] before any write; not an ABI input
+debugger_readTlb	c	reads ['258F14', 'mfc0', '$t1, $2 /* handwritten instruction */', '2'], ['258F1C', 'mfc0', '$t2, $3 /* handwritten instruction */', '3'], ['258F24', 'mfc0', '$t3, $10 /* handwritten instruction */', '10'] before any write; not an ABI input
+collision_gatherActorGroundTris	c	reads ['D2450', 'mtc1', '$s0, $f0', 's0'], ['D2454', 'mtc1', '$s1, $f1', 's1'], ['D2458', 'mtc1', '$s2, $f2', 's2'] before any write; not an ABI input
+math_storeTransformW	c	reads ['D4ECC', 'mul.s', '$f6, $f6, $f0', 'f0'], ['D4ED4', 'mul.s', '$f8, $f8, $f2', 'f2'], ['D4EDC', 'mul.s', '$f10, $f10, $f4', 'f4'] before any write; not an ABI input
+func_150ABD20	c	reads ['D91D0', 'mul.s', '$f3, $f19, $f26', 'f19'], ['D91D0', 'mul.s', '$f3, $f19, $f26', 'f26'], ['D91D8', 'mul.s', '$f4, $f20, $f27', 'f27'] before any write; not an ABI input
+func_150AC1C4	c	reads ['D9674', 'cvt.w.s', '$f3, $f7', 'f7'], ['D967C', 'sub.s', '$f9, $f6, $f29', 'f6'], ['D967C', 'sub.s', '$f9, $f6, $f29', 'f29'] before any write; not an ABI input
+func_150AC344	c	reads ['D97F8', 'or', '$t5, $t0, $zero', 't0'], ['D982C', 'sub.s', '$f0, $f0, $f20', 'f20'], ['D9830', 'sub.s', '$f1, $f1, $f21', 'f21'] before any write; not an ABI input
+view_getQuadViewDepth	c	reads ['D36C4', 'mfc1', '$t1, $f20', 'f20'], ['D36C8', 'mfc1', '$t2, $f21', 'f21'] before any write; not an ABI input
+func_150A6354	c	reads ['D3804', 'mtc1', '$t1, $f20', 't1'], ['D380C', 'mtc1', '$t2, $f21', 't2'] before any write; not an ABI input
+guMtxIdentF	s	second, custom copy of guMtxIdentF (the SDK C one is at 0x151EFE00); inside the hasm block D2450-D7980, one function per 16-byte unit in SDK mgu order. One $f4 holds 1.0 for all four swc1, and sw $zero,4 sits between mtc1 and the first swc1. Closest IDO 5.3 code (-O2 -g3, contrived statement order, last store in while (1) { ...; return; }): the same store order, but the constant in $f0 and a nop after mtc1; 3,510 signature/constant variants x 4 flag sets never put the constant in $f4. No natural C match: IDO 5.3, IDO 7.1, KMC GCC 2.7.2 sweeps (~10,000 builds, 2026-11-25); forced KMC GCC match only (pinned FP registers). Review 2026-11-26: no rule found, see ACCOUNTING.md
+math_mtxScaleF	s	guScaleF-like; between hasm guScale/guTranslate-like neighbours that use sd $zero; inside hasm block D2450-D7980. FORCED IDO 5.3 match exists (2026-11-26): -O2 -g3 -mips2 gives these exact 19 words from a source that declares x, y, z as s32 (all callers pass f32 under the functions.h prototype), has the first 15 stores in a block with a dummy local, and stores mf[3][2] in while (1) { ...; return; }. With f32 arguments IDO emits mtc1/swc1, not sw $a1. No natural C match: IDO 5.3, IDO 7.1, KMC GCC 2.7.2 sweeps (~10,000 builds, 2026-11-25)
+math_mtxTranslateF	s	guTranslateF-like; follows hasm math_mtxTranslate; inside hasm block D2450-D7980. Same evidence as guMtxIdentF: one $f4 holds 1.0 for four swc1 and sw $zero,4 sits between mtc1 and the first swc1; closest IDO 5.3 code (-O2 -g3) has the constant in $f0 and a nop after mtc1. No natural C match: IDO 5.3, IDO 7.1, KMC GCC 2.7.2 sweeps (~10,000 builds, 2026-11-25); forced KMC GCC match only. Review 2026-11-26: no rule found, see ACCOUNTING.md
+math_transformPoint	s	guMtxXFMF-like; proven-asm math_transformPointW calls it with a hand-set ra and math_storeTransformW then reads the $f0/$f2/$f4 it leaves; its first two rows are instruction for instruction the 11-instruction row of math_storeTransformW (other offsets, other result register). Not a rule: IDO can keep a stack argument in $t0 and write no $t6-$t9 (math_closestPointOnLine at -O3). No natural C match: IDO 5.3, IDO 7.1, KMC GCC 2.7.2 sweeps (~10,000 builds, 2026-11-25). Review 2026-11-26: no rule found, see ACCOUNTING.md
+math_cross3	s	cross product; every mul.s alternates with a non-mul; next to hasm math_cos. As ONE block IDO as1 changes the ROM's instruction order at all 54 settings (-mips1/2/3 x -O1/2/3 x +-r4300_mul x 3 source styles) and 0 of 74,683 sampled orders (of 18,655,520) give it. Not a proof: with -g3 as1 schedules each lexical block separately. No natural C match: IDO 5.3, IDO 7.1, KMC GCC 2.7.2 sweeps (~10,000 builds, 2026-11-25). Review 2026-11-26: no rule found, see ACCOUNTING.md
+math_dot3	s	dot product accumulating in place in $f0. As ONE block, 0 of the 19,200 dependency-respecting orders of its 11 instructions give this schedule in IDO as1 (54 settings, 1,036,800 assemblies). Not a proof: with -g3 as1 schedules each lexical block separately, and cut into blocks the same instructions do give the ROM bytes (also with -mips2 -r4300_mul). No natural C match: IDO 5.3, IDO 7.1, KMC GCC 2.7.2 sweeps (~10,000 builds, 2026-11-25). Review 2026-11-26: no rule found, see ACCOUNTING.md
+math_length3	s	vector length. As ONE block IDO as1 gives exactly these bytes only with -mips1 -r4300_mul (0 of 126 orders with -mips2/-mips3), and with -mips1 the compiler emits no sqrt.s (0 in 40,178 compiled functions; it calls sqrtf). Not a proof: with -g3 as1 schedules each lexical block separately, and cut into blocks the instructions give the ROM bytes with -mips2 -r4300_mul. No natural C match: IDO 5.3, IDO 7.1, KMC GCC 2.7.2 sweeps (~10,000 builds, 2026-11-25). Review 2026-11-26: no rule found, see ACCOUNTING.md
+func_150AE1B0	s	IDO 5.3 -O1 gives the same 4 instructions but in $t6; this uses $t2 like its asm neighbours in game/Script/ScriptInterp/scriptinterp (func_150AE1C0 uses dmult), which share one jump table with it. Not a rule: IDO can write $t2 as its only temporary (cutscene_setAnchor at -O2 without -g3; -O1 register locals, with a stack frame). Review 2026-11-26: no rule found, see ACCOUNTING.md
+func_150AB1A0	c	reads $t7 (or $ra,$t7,$zero; jr $t7) and the caller's stack frame (lwc1 $f20..$f31 from 0x4..0x30($sp), addiu $sp,0x58) without writing either: a second exit path of math_triBoxOverlap's frame

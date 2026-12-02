@@ -1,0 +1,311 @@
+# What legitimately differs between the port's memory and the reference runtime's (port/tools/mem_diverge.py).
+# One entry per line: <kind> <what> <reason>. Kinds:
+#   range  LO-HI          N64 addresses (fixed regions and the heap)
+#   symbol NAME[+LO-HI]   a global or static of the N64 link by name, all of it or the byte offsets LO..HI
+#   stack  NAME           a thread stack: allowed, and a native pointer to the host stack matches one into it
+#   tag    0xNN           heap blocks with this tag
+#   held   NAME[+LO-HI]   the heap blocks the global NAME points to (in the reference), all of them or byte offsets LO..HI
+#   object TYPE[,TYPE..][/OFF[&MASK]=VAL..]+LO-HI[@BASE]  heap blocks holding an object of the object lists (EffectHeader,
+#                         structs.h) whose type (payload byte 0) is one of the TYPEs in the reference, and whose payload bytes at OFF are VAL
+#                         (hex digits, the bytes in order; with &MASK, the bytes ANDed with MASK) when given: the payload's byte offsets LO..HI, byte-exact (the
+#                         unit's other bytes are still compared); @BASE adds the reference's 32-bit field at payload offset
+#                         BASE to LO and HI; a condition OFF=@REL holds when the 32-bit field at OFF points REL bytes into
+#                         the payload (identifies a kind of object once destroyed objects have lost their type)
+#   bitfield NAME+LO-HI/STRIDE W1,W2,..  the global's 32-bit words at LO, LO+STRIDE, .. below HI are bitfield words with
+#                         fields of these widths in declaration order: IDO allocates them from the most significant bit,
+#                         GCC on the little-endian port from the least; a word is equal when every field is (still compared)
+# Built in: the stale contents of heap blocks that are free on both sides (past their 20-byte header).
+
+# ---- the fixed regions
+range  80000318-8000031C  osMemSize: the reference runtime reports 8 MB, the port 4 MB; the game decides by gExpansionPak (compared, equal)
+range  80001000-800290D0  the N64 init code image (.init copied to RAM); the port runs native code at 0x7F000000
+range  8007B858-8007B868  sequence player 0's nextEvent (N_ALCSPlayer+38, audio heap): the copy n_alEvtqNextEvent makes of an event node (below); the type's unit is included (4-byte units)
+range  8007C820-8007D380  sequence player 0's event list items (n_alCSPNew, 104 of 1C bytes in the audio heap): event nodes are whole copies of events built on the caller's stack (n_alEvtqPostEvent), so the fields an event does not use hold each runtime's stack bytes; no game logic reads them
+range  8007D3B8-8007D3C8  sequence player 1's nextEvent (as player 0's)
+range  8007E380-8007EEE0  sequence player 1's event list items (as player 0's)
+range  8007EF18-8007EF28  sequence player 2's nextEvent (as player 0's)
+range  8007FEE0-80080A40  sequence player 2's event list items (as player 0's)
+range  80082040-80082740  the sound player's event list items (n_sndplayer.c, 64 of 1C bytes in the audio heap; as the sequence players'). The rest of the audio heap (alHeapInit, seqplayer.c) is compared
+symbol D_80042850+28-38   the sound player's nextEvent (n_sndplayer.c), the copy n_alEvtqNextEvent makes of an audio heap event node (as the sequence players' above): its frame event (type 32, posted by n_alSndpNew and _n_sndpVoiceHandler) sets only the type, so its padding, state, arg and bank are each runtime's stack bytes; the type's unit is included (4-byte units)
+
+# ---- thread stacks: the port runs each thread on a host stack; the reference keeps the MIPS frames in these arrays
+stack  gIdleThreadStack     thread stack (host stack natively)
+stack  gMainThreadStack     thread stack (host stack natively)
+stack  gMainThreadStackTop  the top of the main thread's stack (osCreateThread(&gMainThread, .., &gMainThreadStackTop[0x80]))
+stack  gSchedThreadStack    thread stack (host stack natively)
+stack  gPreNmiThreadStack   thread stack (host stack natively)
+stack  gAudioThreadStack    thread stack (host stack natively)
+
+# ---- system-library state that port/platform keeps its own way (os_sched.c, os_dev.c)
+symbol gIdleThread+10-1B0    OSThread state, flags and register context: the platform keeps threads in its own table
+symbol gMainThread+10-1B0    OSThread state and context (platform thread table)
+symbol gSchedThread+10-1B0   OSThread state and context (platform thread table)
+symbol gPreNmiThread+10-1B0  OSThread state and context (platform thread table)
+symbol gAudioThread+10-1B0   OSThread state and context (platform thread table)
+symbol osClockRate           set by libultra's __osInitialize, which the reference runtime does not run
+symbol __osPiDevMgr          libultra's PI manager: replaced by the platform's PI (os_dev.c)
+symbol gPiCmdQueue           the PI manager's command queue (replaced, as above)
+symbol __osViNext            libultra's VI state: replaced by the platform's VI
+symbol __osEepromTimerQ      libultra's EEPROM timer queue: replaced by the platform's EEPROM
+symbol gSchedAudioTimer+8-20 OSTimer interval/value/queue/message: the platform's osSetTimer keeps them in the timer as libultra does, the reference runtime keeps them outside
+symbol gContReadTimer+8-20   OSTimer fields (as above)
+symbol __osEepromTimer+8-20  OSTimer fields (as gSchedAudioTimer): eepromtimedwrite.c arms it with 12000 us * osClockRate, which the reference runtime leaves 0 (it does not run __osInitialize), and the platform's osSetTimer keeps its timers in its own table
+symbol __osMaxControllers    libultra's SI state: replaced by the platform's SI
+symbol gPageDmaBuffer        code paging (init/Page): the port runs native code and pages nothing; it points to the port's own buffer
+symbol gChunk0Offsets        the chunk0 offset table that boot loads for paging (unused natively)
+
+# ---- uninitialised bytes the game copies but never reads
+symbol gMp3MessageBuffer+c-10   the MP3 tag ring (mp3stream.c): each speech tag is "L:" + 6 bytes + NUL (9 bytes; the 7-bit packing has no zero), pushed rounded up to 12 from mp3_decodeFrame's uninitialised stack array tag[], so bytes 9..11 of each 16-byte entry are each runtime's stack bytes; face_processMessages reads bytes 0..7 only
+symbol gMp3MessageBuffer+1c-20  the MP3 tag ring, second entry (as above)
+symbol gMp3MessageBuffer+2c-30  the MP3 tag ring, third entry (as above)
+symbol gMp3MessageBuffer+3c-40  the MP3 tag ring, fourth entry (as above)
+# ---- stack bytes the game copies into heap objects but never reads: the caller builds a struct on its stack with its
+# padding unset, and a memcpy takes it whole (the native stack holds other leftovers than the reference's MIPS stack)
+object 35+13-14              LightEffect.pad13: light_createEffect (light.c) copies the caller's LightEffectHeader, built on its stack with pad5 unset (light_spawnSwingingLamps and the other callers); nothing reads it
+object 54+13-14              DynModel desc.pad3: effect_newDynModel (dynmodel.c) copies the caller's DynModelDesc, built on its stack with the padding unset (light_spawnSwingingLamps, ..); only dynmodel.c reads desc, never its padding
+object 54+16-18              DynModel desc.pad6 (as desc.pad3)
+object 54+36-40              DynModel desc.pad26 (as desc.pad3)
+object 54+4a-4c              DynModel desc.pad3A (as desc.pad3)
+object 54/10=00+49-4a        DynModel desc.viewportMask while desc.flags is 0: effect_drawDynModel reads it only under DYNMODEL_FLAG_VIEWPORT_MASK (dynmodel.c), and callers that clear the flags leave it unset (light_spawnSwingingLamps)
+object 38+13-14              DynModel (type 0x38, effect_newDynModel's other list) desc.pad3 (as type 0x54)
+object 38+16-18              DynModel desc.pad6 (as type 0x54)
+object 38+36-40              DynModel desc.pad26 (as type 0x54)
+object 38+4a-4c              DynModel desc.pad3A (as type 0x54)
+object 38/10=00+49-4a        DynModel desc.viewportMask while desc.flags is 0 (as type 0x54)
+object 54/44=000001ab+111-114@50  the first swinging lamp's (asset 427) LampData.pad19, its user data at 0xF8 + DynModel.buffersSize (DYNMODEL_USERDATA): light_spawnSwingingLamps (swinginglamp.c) copies its stack LampData whole; nothing reads the padding
+object 54/44=000001ab+119-11c@50  the first swinging lamp's LampData.pad21 (as pad19)
+object 54/44=000001ac+111-114@50  the second swinging lamp's (asset 428) LampData.pad19 (as the first's)
+object 54/44=000001ac+119-11c@50  the second swinging lamp's LampData.pad21 (as the first's)
+object 23/13=3b+2d-2e        OwnerEffect data.pad5: effect_spawnOwnerEffect (ownereffect.c, the timed effect with callback set 0x3B) copies its stack OwnerEffectData with pad5 unset; nothing reads it
+object 5f/13=3b+2d-2e        OwnerEffect data.pad5 when allocated as type 95 (as type 35)
+object 5e/49&01=00+14-18     Sprite2D params.tile1Texture while params.flags & 1 is clear: sprite_newSprite2D (sprite2d.c) copies the caller's stack Sprite2DParams whole, and sprite_showFadeSprite (fadesprite.c, flags 0) and beam_showFadeSprite (modelbeam.c, flags 0x10 or 0x20) leave it unset; sprite_drawSprite2D reads it only under flags & 1
+object 5e+2a-2c              Sprite2D params.pad1A (as tile1Texture: the stack copy; nothing reads it)
+object 5e+4a-4c              Sprite2D: Sprite2DParams' two trailing padding bytes (the stack copy; nothing reads them)
+object 4a+39-3a              QuadSprite (type 0x4A) def.pad21: particle_newQuadSprite (quadparticle.c) memcpys its caller's stack SpriteDef whole (particle_spawnKindMark, steam.c, and the other SpriteDef builders never set the padding), so it holds each runtime's stack bytes; nothing reads it
+object 4a+3e-40              QuadSprite def.pad26 (as pad21)
+object 01,00/10=800917ec/49=00+14-18  the fade sprite (sprite_showFadeSprite's Sprite2D, texture D_800917EC) once destroyed: effect_destroyObject's default hook makes it type 1 (pending free), then type 0 until its block is released, so the type 0x5E entries above stop matching; its params.tile1Texture as theirs (flags 0)
+object 01,00/10=800917ec+2a-2c  the destroyed fade sprite's params.pad1A (as above)
+object 01,00/10=800917ec+4a-4c  the destroyed fade sprite's trailing padding (as above)
+object 1c,49,56/58&00400000=00000000+19-1a   ChannelParticle def.type (read only under def.flags & 0x400000: particle_destroy/free/onQuadParticleEvent): particle_spawnChannelParticle (channelparticle.c) leaves these fields of its stack ParticleDef spawn / ParticleChannels motion unset and particle_newQuadParticle copies them whole, so they hold each runtime's stack bytes (on the N64 the inflater's frame among them); each rule is conditional on the def.flags bits (payload 0x58) that gate the field's reads being clear
+object 1c,49,56+1e-20                        ChannelParticle def.pad6 (nothing reads it) (as above; types 0x49 and 0x56 are the other quad particle lists, same update and draw)
+object 1c,49,56/58&000c0000=00000000+5e-60   ChannelParticle def.unk46, unk47 (read only under def.flags & 0x40000, 0x80000: quadparticle.c) (as above; types 0x49 and 0x56 are the other quad particle lists, same update and draw)
+object 1c,49,56/58&00000008=00000000+64-68   ChannelParticle def.viewportMask, pad4D (read only under def.flags & 8) (as above; types 0x49 and 0x56 are the other quad particle lists, same update and draw)
+object 1c,49,56/58&04000000=00000000+68-6c   ChannelParticle def.unk50 (read only under def.flags & 0x4000000) (as above; types 0x49 and 0x56 are the other quad particle lists, same update and draw)
+object 1c,49,56/58&18000000=00000000+6c-70   ChannelParticle def.fadeStart, fadeRate (read only under def.flags & 0x8000000 or 0x10000000) (as above; types 0x49 and 0x56 are the other quad particle lists, same update and draw)
+object 1c+159-15c                      ChannelParticle motion.pad49 (nothing reads it) (as above)
+object 1c/19=03/58&01000000=00000000+60-64  glow (quad particle with def.type 3, flare_spawnGlow, glow.c) def.unk48: level_setup13 (levelsetup13.c) leaves it unset in its stack ParticleDef, which particle_newQuadParticle copies whole; quadparticle.c reads it only under def.flags & 0x1000000 (zoneemitter.c reads it for zone emitters, not glows)
+object 1c/19=03+16a-16c      glow params.shape.pad5A: flare_spawnGlow memcpys the caller's GlowShape (paramSize bytes) into the glow at +0x110; the padding is never set or read
+object 1c/19=03+16c-170      glow params.pad5C: past the caller's 0x5C-byte GlowShape when paramSize is larger (level_setup13 passes 0x7C: the copy reads 0x20 bytes of the stack after it); padding, never read
+object 1c,49,56/58&01000000=00000000+60-64  quad particle def.unk48 while def.flags & 0x1000000 is clear: particle_drawQuadParticle (quadparticle.c) reads it only under that flag; builders that clear it leave their stack ParticleDef's unk48 unset (as the glow's)
+object 01,00/11e=0006/136=0011/14a=000f/58&00400000=00000000+19-1a  a destroyed ChannelParticle (type 1 pending free, then 0; motion.periodA/B/C at +0x11E/+0x136/+0x14A are particle_spawnChannelParticle's constants 6, 17, 15) def.type (as the live one's)
+object 01,00/11e=0006/136=0011/14a=000f+1e-20  a destroyed ChannelParticle's def.pad6 (as above)
+object 01,00/11e=0006/136=0011/14a=000f/58&000c0000=00000000+5e-60  a destroyed ChannelParticle's def.unk46, unk47 (as above)
+object 01,00/11e=0006/136=0011/14a=000f/58&00000008=00000000+64-68  a destroyed ChannelParticle's def.viewportMask, pad4D (as above)
+object 01,00/11e=0006/136=0011/14a=000f/58&04000000=00000000+68-6c  a destroyed ChannelParticle's def.unk50 (as above)
+object 01,00/11e=0006/136=0011/14a=000f/58&18000000=00000000+6c-70  a destroyed ChannelParticle's def.fadeStart, fadeRate (as above)
+object 01,00/11e=0006/136=0011/14a=000f+159-15c  a destroyed ChannelParticle's motion.pad49 (as above)
+object 22,4d,01,00/98=@a0/1e&0010=0000+24-25  EffectObj (types 0x22/0x4D, or destroyed: its userData at +0x98 points to +0xA0) tmpl.unk14 while tmpl.flags & 0x10 is clear: effect_newEffectObj (effectobj.c) memcpys its caller's stack EffectTemplate, and the builders that clear the flag (particle_spawnTrailBurst in burstconfigs.c, sprayemitter.c, ..) leave unk14 unset; effect_updateEffectObj reads it only under the flag
+object 22,4d,01,00/98=@a0+26-28  EffectObj tmpl.pad16: padding of the stack EffectTemplate copy (as unk14; nothing reads it)
+object 22,4d,01,00/98=@a0/1e&0020=0000+28-2c  EffectObj tmpl.material while tmpl.flags & 0x20 is clear: effect_drawEffectObj reads it only under the flag (as unk14)
+object 22,4d,01,00/98=@a0/20=0000000a+c2-c4  FallingTrail (EffectObj kind 10) data.pad22: trail_spawnFallingTrail (fallingtrail.c) memcpys its caller's stack TrailBurstParams (particle_spawnTrailBurst, aimedbeam.c, boltrain.c); padding, never set or read
+object 22,4d,01,00/98=@a0/20=0000000a+d3-d4  FallingTrail data.pad33 (as pad22)
+object 22,4d,01,00/98=@a0/20=0000000a+da-dc  FallingTrail: TrailBurstParams' two trailing padding bytes after unk39 (as pad22)
+object 22,4d,01,00/98=@a0/20=00000001+e6-e8  MotionTrail (EffectObj kind 1) params.render.pad1E: trail_createMotionTrail (motiontrail.c) copies the caller's stack TrailRender whole (sprayemitter.c, steam.c, ..); padding, never set or read
+object 22,4d,01,00/94=@f8/20=00000001+f1-f4  steam splash (MotionTrail from particle_spawnSplash, steam.c, 16 bytes of extra params: points at +0xF8) SplashBurst.pad9: the memcpy of its stack SplashBurst; padding, never read
+object 21+1d-1e              ActorEmitterProcess params.pad5: particle_newActorEmitter (actoremitter.c) copies particle_startActorEmitter's stack ActorEmitterParams whole, and no case sets its padding; nothing reads it
+object 21+23-24              ActorEmitterProcess params.padB (as params.pad5)
+object 23/11=06/13=0a+6b-6c  region emitter (timed effect, tick 6 particle_updateRegionEmitter, callback set 10): level_spawnZoneAreaEffect (zonespawn.c) copies its stack Struct150139ACLocal whole with pad43 unset; RegionEmitterState.pad43 is never read
+object 23/11=06/13=0a+6e-70  region emitter pad46 (the bytes after the sound handle that particle_destroyRegionEmitter/particle_freeRegionEmitter read at +0x6C) (as pad43)
+object 23/11=06/13=0a+74-88  region emitter pad4C = RegionEmitterState ground.tri and ground.pad16: the builder sets ground.height (unk48) and ground.flags (unk64 = 0) only; collision_retestCachedFloor (probe.c) reads tri only under ground.flags & 4, which only the full floor probe sets, after writing tri, and nothing reads pad16 (as pad43)
+object 23/11=06/13=0a+8e-90  region emitter pad66 = RegionEmitterState ground.pad1E (CollisionHit padding, never read) (as pad43)
+object 23/11=11/13=0d+31-34  level effect (timed effect, tick 0x11 trail_updateBurstEmitter, callback set 0x0D): trail_spawnLevelEffect (fallingtrail.c) memcpys its stack LevelEffectData, whose three bytes after the s8 kind are padding (TrailBurstState's after preset); nothing reads them
+object 23/11=25/13=22+29-2c  area emitter (timed effect, tick 0x25 beam_updateAreaEmitter, callback set 0x22): beam_newAreaEmitter (areaemitter.c) copies the caller's EmitterDef into its stack EmitterState and that whole: EmitterDef's three padding bytes after flags; nothing reads them
+object 23/11=25/13=22+4f-50  area emitter: EmitterDef's padding byte after spawn (as above)
+object 23/11=25/13=22+58-6c  area emitter ground.tri and ground.pad16, never set by beam_newAreaEmitter (it sets height, material, flags = 0, source, surface): collision_probeFloorSurfABSet0Cached's retest (probe.c) reads tri only under ground.flags & 4, which only the full probe sets after writing tri; nothing reads pad16 (as above)
+object 23/11=25/13=22+72-74  area emitter ground.pad1E (CollisionHit padding, never read) (as above)
+object 0e+10-16              QuadFx (type 0x0E) vtx[0].ob: effect_spawnQuadFx (objectlist.c) copies its builder's stack QuadFxData whole, and effect_initQuadFxTemplate sets the vertices' flag, texture coordinates and colours but not their positions (effect_spawnRainDrop, effect_spawnRainSplashes and the other four builders leave them unset); effect_drawQuadFx (port/hasm/script_fx.c) writes the four positions of the buffer it draws (gDrawBufferIndex) before the G_VTX that reads them, and no other code reads them
+object 0e+20-26              QuadFx vtx[1].ob (as vtx[0])
+object 0e+30-36              QuadFx vtx[2].ob (as vtx[0])
+object 0e+40-46              QuadFx vtx[3].ob (as vtx[0])
+object 0e+50-56              QuadFx vtx[4].ob (as vtx[0])
+object 0e+60-66              QuadFx vtx[5].ob (as vtx[0])
+object 0e+70-76              QuadFx vtx[6].ob (as vtx[0])
+object 0e+80-86              QuadFx vtx[7].ob (as vtx[0])
+object 0e,01,00/b0=11/b2=01+96-98  rain drop data.unk86, never set by effect_spawnRainDrop: read only by other QuadFx callbacks (fallingobject.c, materialimpact.c views); the rain drop update, effect_updateQuadFx and the draw never read it (as vtx[0]); types 1 and 0: the same object once destroyed (effect_destroyObject makes it type 1, pending free, then 0 until its block is released; nothing reads its data then)
+object 0e,01,00/b0=11/b2=01+a6-a8  rain drop data.floorY (as unk86: only the falling-object callback reads it)
+object 0e,01,00/b0=11/b2=01+aa-ac  rain drop data.pad9A (as unk86: nothing reads it)
+object 0e,01,00/b0=11/b2=01+b3-b4  rain drop data.unkA3 (as unk86: only the falling-object views read it)
+object 0e,01,00/b0=11/b2=01+b5-b8  rain drop: QuadFxData's three trailing padding bytes (as unk86: nothing reads them)
+object 0e,01,00/b0=12/b2=0e+94-98  rain splash (QuadFx, animIndex 0x12, callback 0xE effect_updateRainSplash): effect_spawnRainSplashes (rain.c) leaves slot and unk86 of its stack QuadFxData unset; only effect_updateRainDrop reads slot, and the splash update, effect_updateQuadFx and the draw read neither; types 1 and 0: the same object once destroyed (effect_destroyObject makes it type 1, pending free, then 0 until its block is released; nothing reads its data then)
+object 0e,01,00/b0=12/b2=0e+aa-ac  rain splash data.pad9A (as slot: nothing reads it)
+object 0e,01,00/b0=12/b2=0e+b3-b4  rain splash data.unkA3 (as slot: only the falling-object views read it)
+object 0e,01,00/b0=12/b2=0e+b5-b8  rain splash: QuadFxData's three trailing padding bytes (as slot)
+
+# ---- hand-written code rewritten in C (port/hasm)
+symbol D_80088568            bone decoder scratch pointers: on the N64 below the routine's stack pointer, natively port/hasm/bones.c sScratch
+symbol D_8008854C            bone decoder scratch pointer (as above) or NULL: every frame decode sets it (bonemtxeval.s .L150A8C04) before the same anim_buildBoneMatrices call reads it, and nothing else does; chapter 1 replay: the same offset from each side's scratch top, NULL together
+symbol D_8008856C            bone decoder scratch pointer (as above)
+symbol D_80088570            bone decoder scratch pointer (as above)
+symbol D_80088574            bone decoder scratch pointer (as above)
+symbol D_80088578            bone decoder scratch pointer (as above)
+symbol D_80088580+4-30       the bone handler table of bonematrices.s .data: the C rewrite uses its own (bones.c sBoneHandlers)
+
+# ---- statics no native code uses (the port build keeps unreferenced statics, at their N64 addresses)
+symbol gChunk0OffsetsBuf     the code page table: natively the code is linked in and boot_mainThread does not load it (bootmain.c, TARGET_MIYOO)
+symbol gAccentedLetters      an unreferenced table of 1-letter strings: the native pointers are to the same text in the program's .rodata (the string check needs 2 letters)
+
+# ---- render targets
+symbol gShadowTexBuffer      the real-time shadow texture: the RDP draws it (gDPSetColorImage, realtimeshadow.c); the native renderer draws it only when it runs (runs without PORT_SHOT skip it)
+
+# ---- heap blocks
+held   gZBuffer              the depth buffer: the RDP's (the port's renderer keeps depth in its own buffer); boot leaves the compressed game data in it on both sides (bootmain.c); the game reads its pixels big-endian (RDP_PIXEL, conker/include/conker/game.h)
+held   gTextBank2Strings+120-140  save_loadTextBank (frontend.c) takes 80 strings from text bank 2, which has 72: the last ones run past the bank into the next heap block's header, whose words are in each side's byte order
+object 1c,49,56+65-68  quad particle def.pad4D: padding of the caller's stack ParticleDef that particle_newQuadParticle copies (never read; viewportMask itself is the rule above)
+object 01,00/11e=0006/136=0011/14a=000f+65-68  a destroyed ChannelParticle's def.pad4D (as above)
+object 1c,49,56,01,00/73=0d+135-138  drip (quad particle with vertexFn 13, particle_buildDripQuad; also once destroyed) DripMotion pad after phaseSpeed: particle_updateDripEmitter (drips.c) memcpys its stack DripMotion whole; padding, never read
+object 1c,49,56,01,00/73=0d+15e-160  drip DripMotion ground.pad16 (CollisionHit padding, never read) (as above)
+object 1c,49,56,01,00/73=0d+166-168  drip DripMotion ground.pad1E (CollisionHit padding, never read) (as above)
+object 1c,49,56,01,00/73=0d+16d-170  drip DripMotion pad5D (as above)
+object 23,5f/11=42/13=36+2e-30  anchored trail emitter (timed effect, tick 0x42, callback set 0x36): trail_spawnAnchoredTrailEmitter (anchoredtrail.c) memcpys its stack TrailAnchor with pad6 unset; nothing reads it
+
+# ---- chapter 1 survey, fourth pass: the classes left at 16 frames of chapter1.txt
+object 1c,49,56/70=00/71=09/72=00/73=05+13e-14c  actor emitter particle (vertexFn 5 particle_buildActorEmitterQuad, updateFn2 9 particle_wobbleSpriteSize, no updateFn1 or expire): particle_updateActorEmitter (actoremitter.c) memcpys its stack ActorEmitterParticleData with pad28, pad2E and vel unset; the wobble update reads its SpriteWobble view up to timer2 (+0x13C, data.unk2C = 0) and writes target2 (+0x138) before reading it, the vertex function reads only data.stretch, so pad2E and vel (+0x13E..0x14B) are never read
+object 23,5f/11=58/13=43+2d-30  perimeter emitter (timed effect, tick 0x58 effect_updatePerimeterEmitter, callback set 0x43): effect_spawnPerimeterEmitter (perimeteremitter.c) memcpys its stack DDB60EffectData with pad5 unset; nothing reads it
+object 23,5f/11=42/13=36/2c=00+47-48  anchored trail emitter with anchor type 0 (bone link): trail_attachToBone (anchoredtrail.c) memcpys its stack TrailBoneLink, whose trailing padding byte (after condition) is unset; nothing reads it
+object 23,5f/11=21/13=00+38-54  random point emitter (timed effect, tick 0x21 trail_updateRandomPointEmitter, callback set 0): level_spawnRandomPointZone (zonespawn.c) memcpys its stack data with the CollisionHit floor unset except flags (0); collision_probeCeilingSet0Cached reads floor.tri only under flags & 4 (collision_retestCachedCeiling), which collision_probeCeilingSet0 sets after writing tri, and the emitter reads only floor.height, after the probe writes it: height, tri, pad16, material
+object 23,5f/11=21/13=00+55-5c  random point emitter floor.source, pad1E, surface (as above; the probe writes source and surface with the tri, nothing reads them here)
+object 1b,4a+39-3a              QuadSprite (type 0x1B, particle_newQuadSprite's other list) def.pad21 (as type 0x4A)
+object 1b,4a+3e-40              QuadSprite (type 0x1B) def.pad26 (as type 0x4A)
+object 19,48/66=0026/78=02+69-6c  stat counter model particle (model 0x26, matrixFn 2: func_151BEEE0, statcounter.c, with updateFn 0 or 0x18 and no other handlers, variants 2..4 without an event handler): it leaves these fields of its stack ParticleSpawn unset and particle_newModelParticleWithFloor (modelparticle.c) memcpys it whole: spawn.pad59
+object 19,48/66=0026/78=02/60&00010000=00000000+79-7a  stat counter model particle drawFn: particle_drawModelParticle reads it only under flags & 0x10000, which this builder never sets (as above)
+object 19,48/66=0026/78=02+7b-7c  stat counter model particle spawn.pad6B (as above)
+object 19,48/66=0026/78=02+81-82  stat counter model particle spawn.pad71 (as above)
+object 19,48/66=0026/78=02+86-8c  stat counter model particle spawn.pad76 and spawn.sound (ModelParticle pad86): only the sound pulse and spiral handlers read the sound (update 5, 22, update2 7, destroy 2), which this particle does not have (as above)
+object 2b,52,47/68&00020000=00000000+6c-70  sprite particle (types 0x2B, 0x52, 0x47: particle_newSpriteParticleWithFloor, spriteparticle.c) desc.viewMask while desc.flags lacks PARTICLE_VIEW_MASK: the builders' stack ParticleDesc is copied whole (characterwatcher.c, oscillator.c, actortasks.c and others leave it unset); particle_drawSpriteParticle reads it only under that flag
+object 2b,52,47/68&00040000=00000000+76-77  sprite particle desc.views while desc.flags lacks PARTICLE_VIEWS (read only under it, as viewMask)
+object 2b,52,47+77-78           sprite particle desc.pad67 (padding of the stack copy; never read)
+object 2b,52,47/68&00400000=00000000+78-7a  sprite particle desc.minSize while desc.flags lacks PARTICLE_MIN_SIZE (read only under it, as viewMask)
+object 2b,52,47+7a-7c           sprite particle desc.unk6A (never read)
+object 2b,52,47/68&00200000=00000000+7c-80  sprite particle desc.maxSize while desc.flags lacks PARTICLE_MAX_SIZE (read only under it, as viewMask)
+object 1c,49,56,01,00/71=14/73=0e+112-114  squash effect (quad particle, updateFn2 0x14 particle_updateSquashEffect, vertexFn 0xE; also once destroyed): particle_spawnSquash (steam.c) memcpys its stack SquashData with pad2 unset; nothing reads it
+object 01,00/71=14/73=0e+1e-20  a destroyed squash effect's def.pad6 (as the live quad particles' rule)
+object 01,00/71=14/73=0e+65-68  a destroyed squash effect's def.pad4D (as the live quad particles' rule)
+object 1c,49,56,01,00/71=24+166-168  relaunched jitter particle (quad particle, updateFn2 0x24 particle_updateRelaunchedJitter; also once destroyed): beam_launchJitterParticle (areaemitter.c) passes its stack JitterRelaunch, copied to +0x160 with the two padding bytes after lifetime unset; nothing reads them
+object 01,00/71=24+1e-20        a destroyed relaunched jitter particle's def.pad6 (as the live quad particles' rule)
+object 01,00/71=24/58&00000008=00000000+64-68  a destroyed relaunched jitter particle's def.viewportMask, pad4D (as the live quad particles' rule)
+object 01,00/71=24+65-68        a destroyed relaunched jitter particle's def.pad4D (as the live quad particles' rule)
+object 01,00/71=24/58&04000000=00000000+68-6c  a destroyed relaunched jitter particle's def.unk50 (as the live quad particles' rule)
+object 20+1b-1c                 drip emitter (type 0x20) link: the trailing padding byte of the ActorLink that particle_newDripEmitter (drips.c) memcpys from its caller's stack (ambientcolourcycle.c, seqevents.c, actortasks.c, the retry task); never read
+object 1c,49,56,01,00/71=23/72=02+166-168  jitter particle before its relaunch (updateFn2 0x23 particle_updateJitterParticle, expire 2 particle_relaunchJitterParticle, which reads relaunch.gravity and lifetime only and switches updateFn2 to 0x24) JitterRelaunch padding (as above)
+object 01,00/71=23/72=02+1e-20  a destroyed jitter particle's def.pad6 (as the live quad particles' rule)
+object 01,00/71=23/72=02/58&00000008=00000000+64-68  a destroyed jitter particle's def.viewportMask, pad4D (as the live quad particles' rule)
+object 01,00/71=23/72=02+65-68  a destroyed jitter particle's def.pad4D (as the live quad particles' rule)
+object 01,00/71=23/72=02/58&04000000=00000000+68-6c  a destroyed jitter particle's def.unk50 (as the live quad particles' rule)
+bitfield gScriptTimers+0-78/c 1,1,4,2,24  Rec150A0264 (timercmd.c) active, running, unit, unk0_b6, unk0_rest: the port's GCC lays the bitfields out from bit 0, IDO from bit 31 (the only bitfield struct in the game); compared field by field
+object 20+15-16                 drip emitter link.pad5 (the same stack ActorLink copy as its trailing byte above); never read
+
+# ---- Windy, Barn Boys, Bats Tower, It's War, Heist survey (verify5)
+object 22,4d,01,00/98=@a0+76-78  EffectObj collision.pad16: effect_newEffectObj (effectobj.c) copies the caller's CollisionHit whole (obj->collision = *hit; surface trails pass the maintainer's watcher.hit), so its padding is whatever the hit's builder left there; padding, never read
+object 22,4d,01,00/98=@a0+7e-80  EffectObj collision.pad1E (as pad16)
+object 22,4d,01,00/98=@a0/20&fffffffe=00000006/2f=05+a5-a8  surface trail (EffectObj kind 6 or 7, updateKind 5: trail_createSurfaceTrail, surfacetrail.c) SurfaceTrailConfig.pad5: the memcpy of its stack config; padding, never set or read
+object 22,4d,01,00/98=@a0/20&fffffffe=00000006/2f=05+cd-ce  surface trail SurfaceTrailConfig.pad2D (as pad5)
+object 22,4d,01,00/98=@a0/20&fffffffe=00000006/2f=05+d6-d8  surface trail SurfaceTrailConfig.pad36 (as pad5)
+object 19,48+69-6c               model particle spawn.pad59: the builders' stack ParticleSpawn is copied whole (ModelParticle +0x10); padding, never read
+object 19,48+7b-7c               model particle spawn.pad6B (as pad59)
+object 19,48+81-82               model particle spawn.pad71 (as pad59)
+object 19,48+86-88               model particle spawn.pad76 (as pad59)
+object 19,48/60&00010000=00000000+79-7a  model particle spawn.drawFn while flags lacks 0x10000: particle_drawModelParticle reads it only under that flag (builders that do not set it leave it unset)
+object 19,48/71=01/72=00/76=00+88-8c  model particle spawn.sound with updateFn 1 and no update2 or destroy handler: only the sound pulse and spiral handlers read it (update 5, 22, update2 7, destroy 2); It's War leaves it unset (a stack float on the reference)
+object 19,48/71=0e/72=00/76=00+88-8c  model particle spawn.sound with updateFn 0xE, no update2 or destroy handler (as above)
+object 2b,52,47/68&00008000=00000000+74-75  sprite particle desc.drawFunc while desc.flags lacks PARTICLE_DRAW_FUNC: particle_drawSpriteParticle (spriteparticle.c) reads it only under the flag; the builders' stack ParticleDesc leaves it unset (a stack float on the reference in Bats Tower and It's War)
+object 2b,52,47/68&00004000=00000000+75-76  sprite particle desc.handlerSet while desc.flags lacks PARTICLE_HANDLERS: the destroy, free and event paths read it only under the flag (as drawFunc)
+object 22,4d,01,00/98=@a0/20=00000001/b8&40=00+bc-c0  MotionTrail (EffectObj kind 1) params.motion.unk1C/unk1E while motion.flags lacks 0x40: trail_updateMotionTrail (motiontrail.c) reads them only under the flag; the callers' stack TrailParams leaves them unset
+
+# ---- Windy, Barn Boys, Bats Tower, It's War: the classes verify5 left (memclass4)
+object 1b,4a/18&00001000=00000000+1f-20  QuadSprite def.unk7 while def.flags lacks 0x1000: particle_destroyQuadSprite / particle_freeQuadSprite (quadparticle.c) read it only under that flag; particle_newQuadSprite memcpys the builders' stack SpriteDef whole and most leave it unset
+object 1b,4a/18&00000100=00000000+2e-2f  QuadSprite def.unk16 while def.flags lacks 0x100: the draw (quadparticle.c) reads it only under that flag (as unk7)
+object 1b,4a/18&00000200=00000000+2f-30  QuadSprite def.unk17 while def.flags lacks 0x200 (as unk16)
+object 1b,4a/18&00004000=00000000+34-38  QuadSprite def.unk1C while def.flags lacks 0x4000 (read only under it by the draw, as unk7)
+object 1b,4a/18&00002000=00000000+38-39  QuadSprite def.viewportMask while def.flags lacks 0x2000 (read only under it by the draw, as unk7)
+object 1b,4a/18&00018000=00000000+3a-3e  QuadSprite def.fadeStart and fadeRate while def.flags lacks 0x8000 and 0x10000 (the update reads them only under those flags, as unk7)
+object 1b,4a/80=0701+b5-b8      flicker sprite (QuadSprite, updateFn 7 effect_updateTaskFlicker, expireFn 1: effect_keepTaskFlicker, actortasks.c) SpriteFlicker.pad5: the memcpy of its stack SpriteFlicker; padding, never read
+object 01,00/18=00067b02/30=00440001+39-3a  a destroyed kind mark (QuadSprite of particle_spawnKindMark, steam.c: def.flags 0x67B02, renderModes 0x440001) def.pad21 (as the live QuadSprites' rule)
+object 01,00/18=00067b02/30=00440001+3e-40  a destroyed kind mark's def.pad26 (as above)
+object 52/70=060821+c2-c4       steam particle (sprite particle type 0x52, colour modes 6/8, updateFunc 0x21 particle_updateSteamParticle or 0x22 particle_wobbleSteamSize: particle_spawnSteamParticle, steam.c) SteamWobble.pad1A: the memcpy of its stack SteamWobble; padding after kind and flags (both u8), never read
+object 52/70=060822+c2-c4       steam particle SteamWobble.pad1A (as above)
+object 01,00/70=060821ff+77-78  a destroyed steam particle's desc.pad67 (as the live sprite particles' rule)
+object 01,00/70=060822ff+77-78  a destroyed steam particle's desc.pad67 (as above)
+object 01,00/70=060821ff+7a-7c  a destroyed steam particle's desc.unk6A (never read, as the live rule)
+object 01,00/70=060822ff+7a-7c  a destroyed steam particle's desc.unk6A (as above)
+object 01,00/70=060821ff+c2-c4  a destroyed steam particle's SteamWobble.pad1A (as the live rule)
+object 01,00/70=060822ff+c2-c4  a destroyed steam particle's SteamWobble.pad1A (as above)
+object 01,00/70=050504ff/68&0046c000=00000000+6c-70  a destroyed rise particle (sprite particle, colour modes 5/5, updateFunc 4 effect_updateRiseParticle, no deathFunc) desc.viewMask while desc.flags lacks PARTICLE_VIEW_MASK and the flags below (as the live sprite particles' rules)
+object 01,00/70=050504ff/68&0046c000=00000000+74-7c  a destroyed rise particle's desc.drawFunc, handlerSet, views, pad67, minSize, unk6A while desc.flags lacks PARTICLE_DRAW_FUNC, PARTICLE_HANDLERS, PARTICLE_VIEWS, PARTICLE_MIN_SIZE (as the live rules; unk6A and pad67 never read)
+object 01,00/70=0b11000c+65-68  a destroyed quad particle (updateFn1 0x0B, updateFn2 0x11, no expire, vertexFn 0x0C) def.pad4D (as the live quad particles' rule: padding, never read)
+object 01,00/60=000421e8/66=001b/71=01+69-6c  a destroyed impact burst piece (model particle of particle_spawnImpactBurst, impactburst.c: flags 0x21E8 | 0x40000, model 0x1B, updateFn 1) spawn.pad59 (as the live model particles' rule)
+object 01,00/60=000421e8/66=001b/71=01+81-82  a destroyed impact burst piece's spawn.pad71 (as above)
+object 01,00/60=000421e8/66=001b/71=01+86-88  a destroyed impact burst piece's spawn.pad76 (as above)
+object 23,5f/10=ffffff32+31-34  actor effect (timed effect with no expire, tick or draw callback, callback set 0x32: effect_attachActorEffect, actoreffects.c) EffectInfo padding after ownerId: the memcpy of its stack EffectInfo; ownerId is read as a u8 (the event handler), the padding never
+object 23,5f/10=ff5fff48+2d-30  tracker effect (timed effect, tick 0x5F, callback set 0x48: trail_spawnTrackerEffect, levelstream.c) TrackerData.pad5: the memcpy of its stack TrackerData; ownerId is read as a u8 (effect_handleOwnerActorEvent takes a u8 pointer), the padding never
+object 23,5f/10=ff5fff48+5d-60  tracker effect TrackerData's trailing padding after pointFn (u8) (as above)
+object 1f+2b-2c                 trail emitter (type 0x1F, trail_spawnEmitter, trailemitter.c) TrailEmitterParams' trailing padding byte after flags: the memcpy of the caller's stack params; never read
+object 28+19-1c                 blood drip (type 0x28, blood_spawnDrip, blood.c) desc.pad9 after ownerId: the memcpy of the caller's stack BloodDripDesc; padding, never read
+object 28+21-24                 blood drip desc.pad11 after bone (as pad9)
+object 28+3e-40                 blood drip desc.pad2E (as pad9)
+object 46+39-3c                 strip (type 0x46, beam_newStrip, strip.c; its only caller func_1514D564, actorattachments.c) StripDesc.pad21 after kind: the memcpy of the stack StripDesc; padding, never read
+object 46+ce-d0                 strip target.pad6: the memcpy of func_1514D564's stack StripTarget (as pad21)
+object 35/12=15+1e-20           light at an actor (LightEffect, lightType 21: light_createAtActor, light.c) LightActorRef's trailing padding after eventHandler: the memcpy of its stack ref; padding, never read
+object 01,00/0e=03ff/12=00+13-14  a destroyed timed light (LightEffect flags 3, no update, lightType 0) pad13 (as the live LightEffect rule)
+object 80/0=@28/6=0259/8=42100000+c-10  Wave1511CB44 (prop_animateWaveMesh, propupdates.c, mode 1 = LEVEL_W2_HARBOUR: speed 601, amp 36; its phases array is the next heap block; "type" 0x80 is that pointer's top byte) texScroll: flamethrower_addTexScrollInDl (characterflamethrower.c) returns its local scroll unset when the display list has no matching G_SETTILESIZE (the N64's register leftover 0x10003C5C, natively the wave's own address); nothing reads texScroll
+object 23,5f/10=ff50ff3d+2d-2e  bolt emitter (timed effect, tick 0x50, callback set 0x3D: level_spawnBoltEmitter, levelsetup02.c) BoltSource.pad5 after id (u8): the memcpy of its stack BoltSource; padding, never read
+
+# ---- Uga Buga, Spooky, Sloprano: the classes trace3 left (memclass3)
+object 1c/19=03+138-144  glow params.shape.screenX[1..3]: flare_buildGlowQuad sets screenX[view] only for the views it draws, flare_sampleGlowDepths reads j <= gScreenLayout (0 with one player); the builders leave views 1-3 of their stack GlowShape unset
+object 1c/19=03+148-154  glow params.shape.screenY[1..3] (as screenX)
+object 1c/19=03/58&00000010=00000000+134-138  glow params.shape.screenX[0] while the occlusion flag 0x10 is clear: flare_sampleGlowDepths reads screenX/Y only under it, flare_buildGlowQuad writes them before anything reads them (Sloprano's and Uga Buga's glows; the builders' stack GlowShape leaves them unset)
+object 1c/19=03/58&00000010=00000000+144-148  glow params.shape.screenY[0] while the occlusion flag 0x10 is clear (as screenX[0])
+object 1c/19=03/168=0b+2c-34  bone glow (glow with shape.type 0xB, particle_spawnBoneGlow, boneglow.c; builders in actorattachments.c) def.width, def.height: the builders leave them unset in their stack ParticleDef; a glow's quad is flare_buildGlowQuad's (vertexFn 1, sizes from the GlowShape) and particle_followBoneGlow (updateFn1 2) moves pos/rot only, so nothing reads them
+object 1c/19=03/168=0b+4c-58  bone glow def.scale (as width and height)
+object 1c/168=0b+18f-190  bone glow attach.pad1F: the memcpy of the builder's stack EmitterAttach; padding, never read
+object 05,42+43-44  billboard (types 5 and 0x42, effect_spawnBillboard, objectlist.c) tmpl.pad33 after envB: the bcopy of the caller's stack BillboardTemplate; padding, never read
+object 05,42+46-48  billboard tmpl.pad36 after flags (as pad33)
+object 01,00/10=8009053c/44=0081+43-44  a destroyed billboard (anim D_8009053C, flags 0x81) tmpl.pad33 (as the live rule)
+object 01,00/10=8009053c/44=0081+46-48  a destroyed billboard's tmpl.pad36 (as the live rule)
+object 25+25-28  pool emitter (type 0x25, particle_newPoolEmitter, poolemitter.c) desc.padD after targetId (u8): the memcpy of the caller's stack PoolEmitterDesc; padding, never read
+object 25+31-34  pool emitter desc.pad19 after flags (u8) (as padD)
+object 2b,52,47+96-98  sprite particle floor.pad16 (CollisionHit padding at +0x80, the spawner's floor template or the particle's own probe; never read)
+object 2b,52,47+9e-a0  sprite particle floor.pad1E (CollisionHit padding, never read)
+object 2b,52,47,01,00/70=06080fff+cf-d0  dust particle (sprite particle, colour modes 6/8, updateFunc 0xF particle_updateDustParticle: particle_spawnDustParticle, dustemitter.c; also once destroyed) DustData's trailing padding after kind: the copy of its stack DustData; never read
+object 01,00/70=06080fff/68&00020000=00000000+6c-70  a destroyed dust particle's desc.viewMask while desc.flags lacks PARTICLE_VIEW_MASK (as the live sprite particles' rule)
+object 01,00/70=06080fff/68&00040000=00000000+76-77  a destroyed dust particle's desc.views while desc.flags lacks PARTICLE_VIEWS (as the live rule)
+object 01,00/70=06080fff+77-78  a destroyed dust particle's desc.pad67 (as the live rule)
+object 01,00/70=06080fff/68&00400000=00000000+78-7a  a destroyed dust particle's desc.minSize while desc.flags lacks PARTICLE_MIN_SIZE (as the live rule)
+object 01,00/70=06080fff+7a-7c  a destroyed dust particle's desc.unk6A (as the live rule)
+object 01,00/70=06080fff/68&00200000=00000000+7c-80  a destroyed dust particle's desc.maxSize while desc.flags lacks PARTICLE_MAX_SIZE (as the live rule)
+object 01,00/70=080616ff/68&00020000=00000000+6c-70  a destroyed smoke particle (sprite particle, colour modes 8/6, updateFunc 0x16 particle_wobbleSmoke, no deathFunc) desc.viewMask while desc.flags lacks PARTICLE_VIEW_MASK (as the live sprite particles' rule)
+object 01,00/70=080616ff/68&00040000=00000000+76-77  a destroyed smoke particle's desc.views while desc.flags lacks PARTICLE_VIEWS (as the live rule)
+object 01,00/70=080616ff+77-78  a destroyed smoke particle's desc.pad67 (as the live rule)
+object 01,00/70=080616ff/68&00400000=00000000+78-7a  a destroyed smoke particle's desc.minSize while desc.flags lacks PARTICLE_MIN_SIZE (as the live rule)
+object 01,00/70=080616ff+7a-7c  a destroyed smoke particle's desc.unk6A (as the live rule)
+object 01,00/70=080616ff/68&00200000=00000000+7c-80  a destroyed smoke particle's desc.maxSize while desc.flags lacks PARTICLE_MAX_SIZE (as the live rule)
+object 36,4c,5b+15-16  model effect (types 0x36, 0x4C, 0x5B: effect_newModelEffect, modeleffect.c) params.pad5: the memcpy of the caller's stack EffectParams (the stat counter's panel, statcounter.c, among them); padding, never read
+object 36,4c,5b+3e-40  model effect params.render.pad1E (TrailRender padding, never read) (as pad5)
+object 36,4c,5b+52-54  model effect params.pad42 after unk41 (as pad5)
+object 36,4c,5b/10&08=00+60-64  model effect params.mask while params.flags lacks 8: effect_drawModelEffect (modeleffect.c:189) reads it only under the flag; the stat counter's panel leaves it unset
+object 57,5d+21-22  screen sprite (types 0x57, 0x5D: sprite_newScreenSprite, screensprite.c) info.pad11 after texture: the memcpy of the caller's stack ScreenSpriteInfo (the stat counter's number sprites); padding, never read
+object 57,5d+52-54  screen sprite info.pad42 after unk41 (as pad11)
+object 57,5d+55-58  screen sprite info.pad45 after viewport (as pad11)
+object 23,5f/10=ff60ff49+3d-40  stat counter (timed effect, tick 0x60 effect_updateStatCounter, callback set 0x49: effect_showStatCounter, statcounter.c) CounterDisplay's trailing padding after flags (u8): the memcpy of its stack CounterDisplay; never read
+object 23,5f/10=ff3aff2b+2d-30  actor emitter task (timed effect, tick 0x3A effect_updateActorEmitter, callback set 0x2B: func_1514F3CC, actorattachments.c) payload padding after uniqueId (u8): the memcpy of its stack payload; never read
+object 23,5f/10=ff56ff00+32-34  camera spiral emitter (timed effect, tick 0x56 particle_updateCameraSpiralEmitter, callback set 0: particle_startCameraSpiralEmitter, spiral.c) CameraEmitterData.padA after variants: the memcpy of its stack data; padding, never read
+
+# ---- Spooky frame 4700: two destroyed drips and a destroyed footprint (spk4700)
+object 01,00/1a=1001/73=0d/58&00400000=00000000+19-1a  a destroyed drip (quad particle of particle_updateDripEmitter, drips.c: def.renderModes 0x1001, vertexFn 13 particle_buildDripQuad; updateFn1 0x0C while it hangs, 0x0D/0x12 once it falls) def.type while def.flags lacks 0x400000: the emitter's stack ParticleDef never sets it (as the live quad particles' rule)
+object 01,00/1a=1001/73=0d+1e-20  a destroyed drip's def.pad6 (as the live quad particles' rule)
+object 01,00/1a=1001/73=0d/58&000c0000=00000000+5e-60  a destroyed drip's def.unk46, unk47 while def.flags lacks 0x40000 and 0x80000 (as the live rule)
+object 01,00/1a=1001/73=0d/58&01000000=00000000+60-64  a destroyed drip's def.unk48 while def.flags lacks 0x1000000 (as the live rule)
+object 01,00/1a=1001/73=0d/58&00000008=00000000+64-68  a destroyed drip's def.viewportMask, pad4D while def.flags lacks 8 (as the live rule)
+object 01,00/1a=1001/73=0d/58&04000000=00000000+68-6c  a destroyed drip's def.unk50 while def.flags lacks 0x4000000 (as the live rule)
+object 01,00/1a=1001/73=0d/58&18000000=00000000+6c-70  a destroyed drip's def.fadeStart, fadeRate while def.flags lacks 0x8000000 and 0x10000000 (as the live rule)
+object 01,00/18=0006f701/30=003b0002+39-3a  a destroyed footprint (QuadSprite of effect_spawnFootprint, actoreffects.c: def.flags 0x6F701, renderModes 0x3B0002) def.pad21: the memcpy of its stack SpriteDef; padding, never read (as the live QuadSprites' rule)
+object 01,00/18=0006f701/30=003b0002+3e-40  a destroyed footprint's def.pad26 (as above)

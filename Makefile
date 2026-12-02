@@ -1,0 +1,121 @@
+BASENAME  := conker
+VERSION   := us
+
+BUILD_DIR  = build
+TARGET     = $(BUILD_DIR)/$(BASENAME).$(VERSION)
+GAME_DIR   = $(BASENAME)
+
+BIN_DIR    = assets
+
+ifeq ($(VERSION),ects)
+BIN_FILES  = $(wildcard $(BIN_DIR)/*.bin)
+else
+# don't compile game.$(VERSION).bin
+BIN_FILES  = $(filter-out $(BIN_DIR)/game.$(VERSION).bin, $(wildcard $(BIN_DIR)/*.bin))
+endif
+
+EXTRACT_DIR = extracted
+
+RZIP_DIRS  = $(wildcard $(BIN_DIR)/rzip/assets*)
+RZIP_FILES = $(wildcard $(BIN_DIR)/rzip/assets*/assets*.bin)
+
+O_FILES    = $(foreach file,$(BIN_FILES) $(RZIP_FILES),$(BUILD_DIR)/$(file:.bin=.bin.o))
+
+CROSS   = mips-linux-gnu-
+CPP     = cpp
+LD      = $(CROSS)ld
+OBJCOPY = $(CROSS)objcopy
+PYTHON  = python3
+
+LD_SCRIPT = $(BASENAME).ld
+LDFLAGS   = -T $(BUILD_DIR)/$(LD_SCRIPT) -Map $(TARGET).map --no-check-sections
+
+ifeq ($(NON_MATCHING),1)
+VERIFY :=
+else
+VERIFY := verify
+endif
+
+### Targets
+
+default: all
+
+all: dirs $(TARGET).z64 $(VERIFY)
+
+dirs:
+	$(foreach dir,$(BIN_DIR) $(RZIP_DIRS),$(shell mkdir -p $(BUILD_DIR)/$(dir)))
+
+clean:
+	rm -rf build
+
+really-clean: clean
+	rm -rf assets
+	rm -rf rzip
+	make -C $(GAME_DIR) really-clean
+
+check: .baserom.$(VERSION).ok
+
+extract: check $(GAME_DIR)/$(BASENAME).$(VERSION).bin
+
+decompress: $(EXTRACT_DIR)/00000000.bin
+
+verify: $(TARGET).z64
+	@echo "$$(cat $(BASENAME).$(VERSION).sha1)  $<" | sha1sum --check
+
+### Recipes
+
+$(BUILD_DIR)/$(LD_SCRIPT): $(LD_SCRIPT)
+	$(CPP) -P -DBUILD_DIR=$(BUILD_DIR) -o $@ $<
+
+$(TARGET).elf: $(O_FILES) $(BUILD_DIR)/$(LD_SCRIPT)
+	@$(LD) $(LDFLAGS) -o $@
+
+$(BUILD_DIR)/%.bin.o: %.bin
+	$(LD) -r -b binary -o $@ $<
+
+# The ROM ends in 0xFF fill up to 64 MB. It is padding, not a linked blob, so a ROM with more code keeps
+# the same size. A ROM that outgrows 64 MB is a build error.
+ROM_SIZE     = 0x4000000
+OBJCOPYFLAGS = --pad-to=$(ROM_SIZE) --gap-fill=0xFF
+
+$(TARGET).bin: $(TARGET).elf
+	$(OBJCOPY) $(OBJCOPYFLAGS) -O binary $< $@.tmp
+	@test $$(stat -c %s $@.tmp) -eq $$(($(ROM_SIZE))) || { echo "$@: larger than $(ROM_SIZE) bytes"; exit 1; }
+	@mv $@.tmp $@
+
+# n64crc.py writes the header checksums the boot code verifies. For a matching ROM they are unchanged;
+# a ROM built from changed code needs them to boot on hardware.
+$(TARGET).z64: $(TARGET).bin
+	@cp $< $@
+	@$(PYTHON) tools/n64crc.py $@ >/dev/null
+
+# combine
+$(GAME_DIR)/$(BASENAME).$(VERSION).bin: $(BIN_DIR)/game.$(VERSION).bin
+	cat $(BIN_DIR)/header.$(VERSION).bin $(BIN_DIR)/boot.$(VERSION).bin $(BIN_DIR)/init.$(VERSION).bin $(BIN_DIR)/game.$(VERSION).bin $(BIN_DIR)/debugger.$(VERSION).bin > $@
+
+# game code is not compressed in ECTS ROM
+ifeq ($(VERSION),ects)
+$(BIN_DIR)/game.$(VERSION).bin: $(BASENAME).$(VERSION).yaml
+	$(PYTHON) tools/n64splat/split.py $<
+else
+$(BIN_DIR)/game.$(VERSION).bin: $(BIN_DIR)/game/rzip/data/0000.bin
+	cat $(BIN_DIR)/game/rzip/code/0*.bin $(BIN_DIR)/game/rzip/data/0000.bin > $@
+
+$(BIN_DIR)/game/rzip/data/0000.bin: $(BIN_DIR)/game.$(VERSION).rzip.bin
+	$(PYTHON) tools/n64splat/split.py game.$(VERSION).rzip.yaml --modes bin rzip
+
+$(BIN_DIR)/game.$(VERSION).rzip.bin: $(BASENAME).$(VERSION).yaml
+	$(PYTHON) tools/n64splat/split.py $<
+endif
+
+.baserom.$(VERSION).ok: baserom.$(VERSION).z64
+	@echo "$$(cat $(BASENAME).$(VERSION).sha1)  $<" | sha1sum --check
+	@touch $@
+
+$(EXTRACT_DIR)/00000000.bin:
+	@mkdir -p $(EXTRACT_DIR)
+	$(PYTHON) tools/extract_compressed.py config/compressed.$(VERSION).yaml $(BIN_DIR)/compressed.bin $(EXTRACT_DIR)
+
+# settings
+.PHONY: all clean default
+SHELL = /bin/bash -e -o pipefail

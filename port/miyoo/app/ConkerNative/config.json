@@ -1,0 +1,6 @@
+{
+  "label": "Conker (native)",
+  "icon": "icon.png",
+  "launch": "launch.sh",
+  "description": "Native port of Conker's Bad Fur Day. Needs your own US ROM in Roms/N64. MENU opens the menu (RESUME, EXIT GAME)."
+}

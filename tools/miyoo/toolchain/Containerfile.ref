@@ -1,0 +1,8 @@
+# The reference build: the earlier experiment's statically recompiled game (N64Recomp + its small runtime),
+# used as the test oracle for the native port. Native arm64 host tools plus a
+# cross compiler to 32-bit ARM, so nothing runs under x86-64 emulation. Binaries are linked statically so
+# they run on the Debian buster ARM test runner (tools/miyoo/arm-run.sh).
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential cmake git python3 ca-certificates gcc-arm-linux-gnueabihf libc6-dev-armhf-cross \
+    && rm -rf /var/lib/apt/lists/*

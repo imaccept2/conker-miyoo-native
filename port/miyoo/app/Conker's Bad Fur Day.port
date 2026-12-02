@@ -1,0 +1,12 @@
+#!/bin/sh
+# Conker's Bad Fur Day: the Ports shortcut, Roms/PORTS/Shortcuts/Conker's Bad Fur Day.port (Onion and RedOnion list
+# Ports from that folder). It only hands over to App/ConkerNative/launch.sh, where the game is, as the miyoo64 ports'
+# shortcuts do.
+APP=/mnt/SDCARD/App/ConkerNative
+# for Onion's ~Import ports (Emu/PORTS/import.sh), which reads these from Roms/PORTS/Games: the game is at
+# /mnt/SDCARD/App/ConkerNative
+GameName="Conker's Bad Fur Day"
+GameDir="../../../App/ConkerNative"
+GameDataFile="launch.sh"
+cd "$APP" || exit 1
+exec sh "$APP/launch.sh"

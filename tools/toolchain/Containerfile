@@ -1,0 +1,23 @@
+# gzip with Rare's pre-1.5 deflate behaviour (GPL-3.0-or-later), built from source at a pinned commit.
+FROM docker.io/library/ubuntu:20.04 AS gzip
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends autoconf automake autopoint build-essential ca-certificates gettext git rsync texinfo wget xz-utils && rm -rf /var/lib/apt/lists/*
+ARG GZIP_COMMIT=f6f21831c51dd3d13c98f536e836aa1b43a0b0b2
+RUN git clone https://github.com/mkst/gzip /src/gzip && cd /src/gzip && git checkout "$GZIP_COMMIT" \
+ && ./bootstrap --skip-po && ./configure --enable-rare-deflate && make -j"$(nproc)" && cp gzip /gzip-rare
+
+FROM docker.io/library/ubuntu:24.04
+COPY --from=gzip /gzip-rare /usr/local/bin/gzip-rare
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y binutils-mips-linux-gnu build-essential git less libglib2.0-0t64 python-is-python3 python3 python3-pip python3-venv unzip wget cpp && rm -rf /var/lib/apt/lists/*
+# IDO 5.3, statically recompiled for Linux (decompals/ido-static-recomp release v1.2). It builds the
+# game byte-identically; not distributed in this repository.
+ARG IDO_URL=https://github.com/decompals/ido-static-recomp/releases/download/v1.2/ido-5.3-recomp-linux.tar.gz
+ARG IDO_SHA256=ab5c741561f80913d58c8b074771f23941a3edd312505a8ebed6d1dfeb65e506
+RUN wget -q -O /tmp/ido.tar.gz "$IDO_URL" && echo "$IDO_SHA256  /tmp/ido.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/ido/5.3 && tar -xzf /tmp/ido.tar.gz -C /opt/ido/5.3 && rm /tmp/ido.tar.gz
+COPY requirements.txt /
+COPY tools/n64splat/requirements.txt /splat-req.txt
+COPY tools/toolchain/constraints.txt /constraints.txt
+RUN python3 -m pip install --break-system-packages --no-cache-dir -c /constraints.txt -r /requirements.txt -r /splat-req.txt 'pycparser<3'
+WORKDIR /conker

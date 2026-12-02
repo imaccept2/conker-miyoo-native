@@ -1,0 +1,129 @@
+/* The TLB view (0x10000000 + ROM offset) of init_data, which is linked at its KSEG0 address (0x80000000 + ROM
+   offset): the boot microcode at the start of init_data, and the end of the microcode block (0x1A00 bytes) */
+rspbootTextStart = D_800290D0 - 0x70000000;
+rspbootTextEnd = rspbootTextStart + 0xD0;
+D_1002AAD0 = D_800290D0 + 0x1A00 - 0x70000000;
+
+/* libultra symbols referenced by name from ultralib source (addresses from the asm) */
+osTvType = 0x80000300;
+osRomBase = 0x80000308;
+
+
+/* entry points of the game's private libultra copies (their C definitions are weak) */
+
+/* local labels referenced across the hasm/C split boundaries */
+
+/* second names of game_79F10.c's gCameraYawAngle and D_800CC2BC (see the comment there) */
+D_800cc280 = gCameraYawAngle;
+D_800cc2bc = D_800CC2BC;
+
+
+/* Section ends and the regions that follow them: aliases of linker symbols, so they move with the
+   sections (a plain alias stays section-relative; base + offset is absolute but outside every section) */
+D_151FA130 = game_TEXT_END;          /* end of the game code (init_1050 maps the game segment up to it) */
+gPageSlots = init_data_BSS_END;      /* the 0xFE0-byte TLB slot table right after the init bss */
+D_80044B20 = init_data_BSS_END + 0xFE0; /* the 0x3E000-byte buffer after it, up to the game data */
+D_800E9D00 = game_data_BSS_END;      /* flag word just past the game bss (the game setup clears up to it) */
+D_800E9D10 = game_data_BSS_END + 0x10; /* start of the RAM that init_1050 clears up to 0x80400000 */
+
+/* ROM positions of the blobs that the outer link (../conker.us.yaml) puts after init: the 24 microcode bins,
+   the font, the compressed game segment, the debugger, the compressed files and the asset table. Each one
+   starts where the one before it ends, so they all follow the end of init_data. A blob's size is a constant
+   of that blob; the game segment's size is its reservation (the Makefile's TEXT_SECTION_LENGTH +
+   DATA_SECTION_LENGTH, passed as game_us_rzip_SIZE). tools/linkcheck.py checks all six against the outer link. */
+ucode_ROM_START = init_data_ROM_END;
+font_ROM_START = ucode_ROM_START + 0x13A60;
+game_us_rzip_ROM_START = font_ROM_START + 0x1540;
+debugger_us_ROM_START = game_us_rzip_ROM_START + game_us_rzip_SIZE;
+compressed_ROM_START = debugger_us_ROM_START + (debugger_ROM_END - debugger_ROM_START);
+assets_offsets_table_ROM_START = compressed_ROM_START + 0x90E170;
+/* ROM positions inside the debugger segment (linked at debugger_VRAM): the end of the part that
+   boot_runFaultDebugger loads, and the two spawn tables that level_loadSpawnTable reads */
+D_1A33E8 = debugger_us_ROM_START + (D_16004960 - debugger_VRAM);
+D_1A33F0 = debugger_us_ROM_START + (D_16004968 - debugger_VRAM);
+D_1A34E0 = debugger_us_ROM_START + (D_16004A58 - debugger_VRAM);
+
+/* The physical address of gIdentityMtx: static display lists load the matrix through segment 0 */
+D_89470 = gIdentityMtx - 0x80000000;
+
+/* Constants that the code reaches as absolute symbols: a lui/addiu pair with relocations, where a plain
+   number would compile to one instruction. Most are asset or texture ids (the C takes the symbol's address
+   as the id); D_63FFFF is a size in faultdebugger.s. They are numbers, not addresses, so they do not move. */
+D_1C0 = 0x1C0;
+D_2C1 = 0x2C1;
+D_507 = 0x507;
+D_508 = 0x508;
+D_7D3 = 0x7D3;
+D_7D4 = 0x7D4;
+D_7F1 = 0x7F1;
+D_7F2 = 0x7F2;
+D_7F6 = 0x7F6;
+D_7FB = 0x7FB;
+D_7FC = 0x7FC;
+D_80E = 0x80E;
+D_82F = 0x82F;
+D_830 = 0x830;
+D_843 = 0x843;
+D_85D = 0x85D;
+D_87B = 0x87B;
+D_887 = 0x887;
+D_888 = 0x888;
+D_88C = 0x88C;
+D_891 = 0x891;
+D_89C = 0x89C;
+D_A48 = 0xA48;
+D_CF1 = 0xCF1;
+D_CF2 = 0xCF2;
+D_D0F = 0xD0F;
+D_D10 = 0xD10;
+D_D13 = 0xD13;
+D_D14 = 0xD14;
+D_D16 = 0xD16;
+D_11AD = 0x11AD;
+D_1647 = 0x1647;
+D_1648 = 0x1648;
+D_1653 = 0x1653;
+D_1654 = 0x1654;
+D_1673 = 0x1673;
+D_63FFFF = 0x63FFFF;
+
+/* The fault debugger's stack top: 0xC00 bytes past the end of the debugger segment (faultdebugger.s) */
+D_16005958 = debugger_VRAM_END + 0xC00;
+
+/* Fixed sizes in hand-written code, where a symbol would change the instructions. The link fails before
+   such a limit breaks the game at run time. */
+ASSERT(game_TEXT_END - game_VRAM <= 0x1FC000, "the game code is larger than 0x1FC000 bytes: the page-fault handler (pagefault.s) pages in only 0x15000000..0x151FC000, and gPageSlots has 508 page slots");
+
+/* Fixed addresses of the memory map that the code reaches as absolute symbols (they do not move):
+   0x20000000..: values that starfield.s builds through %hi/%lo (not RAM); 0x80000000..: low RAM (exception vectors, the boot
+   parameters at 0x80000300..); 0xA0000000..: the uncached view of RAM; 0xA4xxxxxx: hardware registers
+   (SP, MI, VI, AI, PI, SI). */
+D_20000000 = 0x20000000;
+D_20000008 = 0x20000008;
+D_20000010 = 0x20000010;
+D_20000018 = 0x20000018;
+D_20000020 = 0x20000020;
+D_20000028 = 0x20000028;
+D_20000030 = 0x20000030;
+D_20000038 = 0x20000038;
+D_20000040 = 0x20000040;
+D_80000000 = 0x80000000;
+D_8000000D = 0x8000000D;
+D_80000300 = 0x80000300;
+D_80000308 = 0x80000308;
+D_8000030C = 0x8000030C;
+D_80000310 = 0x80000310;
+D_8000031C = 0x8000031C;
+D_A0000000 = 0xA0000000;
+D_A0000010 = 0xA0000010;
+D_A0000020 = 0xA0000020;
+D_A0000030 = 0xA0000030;
+D_A4040010 = 0xA4040010;
+D_A4300000 = 0xA4300000;
+D_A4300008 = 0xA4300008;
+D_A430000C = 0xA430000C;
+D_A4400010 = 0xA4400010;
+D_A450000C = 0xA450000C;
+D_A4600000 = 0xA4600000;
+D_A4600010 = 0xA4600010;
+D_A4800018 = 0xA4800018;

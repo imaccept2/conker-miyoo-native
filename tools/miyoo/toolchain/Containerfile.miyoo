@@ -1,0 +1,14 @@
+# The Miyoo Mini Plus cross-compiler: GCC 8.3 with the device's glibc 2.28 sysroot, from
+# shauninman/miyoomini-toolchain-buildroot v0.0.3 (the toolchain miyoo64 and the earlier
+# recompilation experiment used). The release ships x86-64 Linux binaries only, so on Apple
+# silicon this image runs under emulation. Binaries it builds are tested in an arm32v7 Debian
+# buster container (glibc 2.28, as on the device): see tools/miyoo/arm-run.sh.
+FROM --platform=linux/amd64 docker.io/library/ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates make python3 wget xz-utils file && rm -rf /var/lib/apt/lists/*
+ARG TC_URL=https://github.com/shauninman/miyoomini-toolchain-buildroot/releases/download/v0.0.3/miyoomini-toolchain.tar.xz
+ARG TC_SHA256=e158b6ebde0c933ecd57b36760fb8602fad4176a09fb61559dc7bcffe6624f2e
+RUN wget -q -O /tmp/tc.tar.xz "$TC_URL" && echo "$TC_SHA256  /tmp/tc.tar.xz" | sha256sum -c - \
+ && tar -xJf /tmp/tc.tar.xz -C /opt && rm /tmp/tc.tar.xz
+ENV PATH=/opt/miyoomini-toolchain/bin:$PATH
+WORKDIR /src

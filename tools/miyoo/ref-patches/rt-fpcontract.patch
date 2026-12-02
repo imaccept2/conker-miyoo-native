@@ -1,0 +1,17 @@
+No fused multiply-add in the reference's audio objects (always on): the rest of its build already has
+-ffp-contract=off; the audio rule did not, and Ubuntu 24.04's GCC 13 then fused three rsp_hle routines
+(InverseDCT1D, YCbCr_to_RGBA, GetRGBA: the JPEG and HVQM tasks, which Conker does not use)..
+
+--- a/Makefile
++++ b/Makefile
+@@ -73,6 +73,10 @@
+ # Sound: the audio command lists, interpreted by mupen64plus-rsp-hle (audio/rsp_hle, GPL-2)
+ AUDSRC := audio/rt_audio.c $(addprefix audio/rsp_hle/,alist.c alist_audio.c alist_naudio.c alist_nead.c audio.c cicx105.c hle.c hvqm.c jpeg.c memory.c mp3.c musyx.c re2.c)
+ AUDOBJ := $(patsubst audio/%.c,$(OUT)/audio/%.o,$(AUDSRC))
++# No fused multiply-add here either, as on the N64 and in the rest of the build (GCC 13's GNU-mode default is
++# -ffp-contract=fast; it fused rsp_hle's InverseDCT1D, YCbCr_to_RGBA, GetRGBA). Rebuilt when this file changes.
++$(AUDOBJ): CFLAGS_ARCH += -ffp-contract=off
++$(AUDOBJ): Makefile
+ $(OUT)/audio/%.o: audio/%.c
+ 	@mkdir -p $(dir $@)
+ 	$(CC) $(CFLAGS_ARCH) -O2 -g -fno-strict-aliasing -fwrapv -fno-pie -w -Iaudio -c $< -o $@

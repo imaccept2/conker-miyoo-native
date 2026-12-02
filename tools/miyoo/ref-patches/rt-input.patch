@@ -1,0 +1,175 @@
+RT_INPUT=<file>: scripted controller input for the reference runtime (the native port's PORT_INPUT).
+Applied by tools/miyoo/ref-build.sh after it copies the reference source; without RT_INPUT nothing changes.
+rt/rt_input.c is port/platform/input_script.c with the host calls mapped to libc: keep the two in step.
+
+diff -ruN a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -26,7 +26,7 @@
+   CFLAGS += -DCONKER_MIYOO
+   MIYOO_SRC := miyoo/conker_miyoo.c
+ endif
+-RT := $(MIYOO_SRC) rt/rt_core.c rt/rt_dev.c rt/rt_main.c rt/rt_fb.c rt/rt_wire.c rt/rt_dltrace.c rt/rt_prof.c rt/third_party/puff.c
++RT := $(MIYOO_SRC) rt/rt_core.c rt/rt_dev.c rt/rt_input.c rt/rt_main.c rt/rt_fb.c rt/rt_wire.c rt/rt_dltrace.c rt/rt_prof.c rt/third_party/puff.c
+ 
+ ifeq ($(GFX),1)
+ # --- the first renderer: sm64-port front end + a plain rasteriser (needs ultralib's gbi.h from the decomp checkout)
+diff -ruN a/rt/rt_dev.c b/rt/rt_dev.c
+--- a/rt/rt_dev.c
++++ b/rt/rt_dev.c
+@@ -106,9 +106,11 @@
+ uint16_t rt_pad_buttons;
+ int8_t rt_pad_x, rt_pad_y;
+ void (*rt_pad_poll)(void);
++void rt_input_poll(long frame, uint16_t *pad_buttons, int8_t *pad_x, int8_t *pad_y); /* rt_input.c */
+ RFUNC(osContGetReadData_recomp) {
+     uint32_t pad = A0;
+     if (rt_pad_poll) rt_pad_poll();
++    rt_input_poll(n_frames, &rt_pad_buttons, &rt_pad_x, &rt_pad_y); /* RT_INPUT: a script's state */
+     for (int i = 0; i < 4; i++) {
+         RH(pad + 6 * i) = i == 0 ? rt_pad_buttons : 0;            /* buttons */
+         RB(pad + 6 * i + 2) = i == 0 ? (uint8_t)rt_pad_x : 0;      /* stick x */
+diff -ruN a/rt/rt_input.c b/rt/rt_input.c
+--- /dev/null
++++ b/rt/rt_input.c
+@@ -0,0 +1,140 @@
++/* Scripted controller input for the reference runtime: RT_INPUT=<file> replaces controller 1 with the states a
++ * plain-text script gives (the native port's PORT_INPUT; format and parser are the same code as the native
++ * port's port/platform/input_script.c, whose header comment documents the format). A state applies to every
++ * controller read made after the frame-th graphics task has started: the frame count RT_SHOT uses. */
++#include <stdarg.h>
++#include <stdlib.h>
++#include "rt.h"
++
++typedef uint16_t u16;
++typedef int8_t s8;
++enum { A_BUTTON = 0x8000, B_BUTTON = 0x4000, Z_TRIG = 0x2000, START_BUTTON = 0x1000, U_JPAD = 0x0800, D_JPAD = 0x0400,
++       L_JPAD = 0x0200, R_JPAD = 0x0100, L_TRIG = 0x0020, R_TRIG = 0x0010, U_CBUTTONS = 0x0008, D_CBUTTONS = 0x0004,
++       L_CBUTTONS = 0x0002, R_CBUTTONS = 0x0001 };
++#define host_fatal rt_fatal
++#define host_getenv getenv
++#define host_log(...) fprintf(stderr, __VA_ARGS__)
++static int host_read_file(const char *path, void *data, unsigned size) {
++    FILE *f = fopen(path, "rb");
++    int n;
++    if (!f) return -1;
++    n = (int)fread(data, 1, size, f);
++    fclose(f);
++    return n;
++}
++
++#define MAX_LINES 4096
++#define MAX_BYTES (256 * 1024)
++
++static struct { long frame; u16 buttons; s8 x, y; } lines[MAX_LINES];
++static int n_lines, loaded, cur = -1;
++static char text[MAX_BYTES + 1];
++
++static const struct { const char *name; u16 bits; } names[] = {
++    { "A", A_BUTTON }, { "B", B_BUTTON }, { "Z", Z_TRIG }, { "START", START_BUTTON },
++    { "DU", U_JPAD }, { "DD", D_JPAD }, { "DL", L_JPAD }, { "DR", R_JPAD },
++    { "L", L_TRIG }, { "R", R_TRIG },
++    { "CU", U_CBUTTONS }, { "CD", D_CBUTTONS }, { "CL", L_CBUTTONS }, { "CR", R_CBUTTONS },
++};
++
++static int is_space(char c) { return c == ' ' || c == '\t' || c == '\r'; }
++static char upper(char c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
++
++/* A number (decimal, or hex after 0x) from s..e; returns 0 when it is not one. */
++static int number(const char *s, const char *e, long *out) {
++    long v = 0, sign = 1, base = 10;
++    if (s < e && (*s == '-' || *s == '+')) { if (*s == '-') sign = -1; s++; }
++    if (e - s > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) { base = 16; s += 2; }
++    if (s >= e) return 0;
++    for (; s < e; s++) {
++        int d = *s >= '0' && *s <= '9' ? *s - '0' : upper(*s) >= 'A' && upper(*s) <= 'F' ? upper(*s) - 'A' + 10 : 99;
++        if (d >= base) return 0;
++        v = v * base + d;
++    }
++    *out = v * sign;
++    return 1;
++}
++
++static int buttons(const char *s, const char *e, u16 *out) {
++    u16 bits = 0;
++    if (e - s == 1 && *s == '-') { *out = 0; return 1; }
++    while (s < e) {
++        const char *t = s;
++        long v;
++        unsigned i;
++        while (t < e && *t != '+') t++;
++        if (number(s, t, &v)) bits |= (u16)v;
++        else {
++            for (i = 0; i < sizeof names / sizeof names[0]; i++) {
++                const char *n = names[i].name, *p = s;
++                while (*n && p < t && upper(*p) == *n) { n++; p++; }
++                if (!*n && p == t) break;
++            }
++            if (i == sizeof names / sizeof names[0]) return 0;
++            bits |= names[i].bits;
++        }
++        s = t < e ? t + 1 : t;
++    }
++    *out = bits;
++    return 1;
++}
++
++static void load(const char *path) {
++    int size = host_read_file(path, text, MAX_BYTES), line_no = 0;
++    char *p = text, *end;
++    if (size < 0) host_fatal("[input] cannot read %s", path);
++    if (size == MAX_BYTES) host_fatal("[input] %s: larger than %d bytes", path, MAX_BYTES);
++    end = text + size;
++    *end = '\n';
++    while (p < end) {
++        const char *f[4], *fe[4];
++        int n = 0;
++        long frame, x = 0, y = 0;
++        u16 b;
++        line_no++;
++        while (p < end && *p != '\n' && *p != '#') {
++            while (is_space(*p)) p++;
++            if (*p == '\n' || *p == '#') break;
++            if (n == 4) host_fatal("[input] %s:%d: more than 4 fields", path, line_no);
++            f[n] = p;
++            while (!is_space(*p) && *p != '\n' && *p != '#') p++;
++            fe[n++] = p;
++        }
++        while (*p != '\n') p++;
++        p++;
++        if (n == 0) continue;
++        if ((n != 2 && n != 4) || !number(f[0], fe[0], &frame) || frame < 0 || !buttons(f[1], fe[1], &b)
++            || (n == 4 && (!number(f[2], fe[2], &x) || !number(f[3], fe[3], &y))) || x < -128 || x > 127 || y < -128
++            || y > 127)
++            host_fatal("[input] %s:%d: expected <frame> <buttons> [<stick x> <stick y>]", path, line_no);
++        if (n_lines && frame <= lines[n_lines - 1].frame)
++            host_fatal("[input] %s:%d: frame %ld does not follow frame %ld", path, line_no, frame, lines[n_lines - 1].frame);
++        if (n_lines == MAX_LINES) host_fatal("[input] %s: more than %d lines", path, MAX_LINES);
++        lines[n_lines].frame = frame;
++        lines[n_lines].buttons = b;
++        lines[n_lines].x = (s8)x;
++        lines[n_lines].y = (s8)y;
++        n_lines++;
++    }
++    host_log("[input] %d states from %s\n", n_lines, path);
++}
++
++/* Called by every controller read with the graphics-frame count: with a script, the state it gives for that
++ * frame replaces controller 1's; without one (no RT_INPUT), nothing changes. */
++void rt_input_poll(long frame, u16 *pad_buttons, s8 *pad_x, s8 *pad_y) {
++    int i = cur;
++    if (!loaded) {
++        const char *path = host_getenv("RT_INPUT");
++        loaded = 1;
++        if (path && *path) load(path);
++    }
++    if (!n_lines) return;
++    while (i + 1 < n_lines && lines[i + 1].frame <= frame) i++;
++    if (i != cur) {
++        cur = i;
++        host_log("[input] frame %ld: buttons %04X stick %d %d\n", frame, lines[i].buttons, lines[i].x, lines[i].y);
++    }
++    *pad_buttons = i < 0 ? 0 : lines[i].buttons;
++    *pad_x = i < 0 ? 0 : lines[i].x;
++    *pad_y = i < 0 ? 0 : lines[i].y;
++}
