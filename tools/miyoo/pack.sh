@@ -30,6 +30,7 @@ commit=$(git rev-parse --short HEAD)
 
 # 2. a fresh build (not the instrumented one)
 unset PORT_COVERAGE
+mkdir -p port/build   # a fresh clone has no port/build yet
 tools/miyoo/port-build.sh > port/build/build.log 2>&1
 grep -q "^link OK" port/build/build.log || { tail -20 port/build/build.log; fail "the build failed"; }
 
