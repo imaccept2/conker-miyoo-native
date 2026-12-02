@@ -82,6 +82,7 @@ void host_sleep_ms(unsigned ms);
 void host_play_open(void);                             /* quit signals and watchdog, /dev/fb0 (PORT_FB: a file) */
 void host_screen_present(const unsigned *xrgb, int w, int h, long frame);
 int host_screen_last(unsigned *xrgb, int max_pixels, int *w, int *h); /* the last picture handed over; 0: none */
+int host_screen_is_open(void);                         /* the screen opened (host_play_open found one) */
 void host_screen_stats(unsigned *shown, unsigned *replaced, double *blit_ms, double *flip_ms); /* since the last call */
 void host_screen_close(void);                          /* the clean path: the framebuffer's mode and page back */
 void host_screen_emergency(void);                      /* the same from host_fatal or a signal: no waiting */
@@ -90,6 +91,9 @@ int host_mem_kb(unsigned *rss, unsigned *hwm);         /* VmRSS, VmHWM */
 
 /* The in-game menu (port/kit/miyoo_menu.c, host side): modal over the paused game; 1 when EXIT GAME was chosen. */
 int miyoo_menu_run(long frame);
+/* A message instead of the game (the same file; host_rom.c: no US ROM): in play mode it opens the screen and the
+ * keys, shows the text wrapped and waits for a button, a quit signal or max_seconds; headless it does nothing. */
+void miyoo_message_show(const char *text, int max_seconds);
 
 /* Called by the platform: the per-run state dump for host_fatal. */
 void port_dump_state(void);

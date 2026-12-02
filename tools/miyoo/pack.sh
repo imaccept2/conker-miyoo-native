@@ -7,7 +7,8 @@
 # result is marked as no release), a fresh build, the leak scan (tools/miyoo/leak-scan.py) on the program as
 # built and as stripped, the stripped program runs headless under qemu exactly as the unstripped one, no host
 # paths or personal data in any file (tools/miyoo/privacy-scan.py, plus build paths), no macOS metadata files,
-# and the exact file list printed. Prints PACK OK at the end.
+# and the exact file list printed. Prints PACK OK at the end. SOURCE.txt names this checkout's commit; the release
+# zip (tools/miyoo/release-zip.sh, after publish.sh) rewrites it to name the public commit GitHub serves.
 set -u
 export PATH="$HOME/.docker/bin:/opt/homebrew/bin:$PATH"
 here=$(cd "$(dirname "$0")/../.." && pwd)

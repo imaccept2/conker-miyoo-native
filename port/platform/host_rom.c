@@ -7,7 +7,9 @@
  * word little-endian. The first word (0x80371240 in the N64's order) tells which, whatever the file is called.
  * A .z64 is mapped read-only and paged in from the card as the game reads it; the other two are mapped
  * copy-on-write and reordered in place, which costs 64 MB of memory. The check is the SHA-1 of the reordered
- * image, which must be the US ROM's (the decompilation builds this exact ROM; any other would crash). */
+ * image, which must be the US ROM's (the decompilation builds this exact ROM; any other would crash).
+ * No US ROM: the reason and where the ROM goes are logged and, in play mode, shown on the screen until a button
+ * is pressed or 10 s pass (port/kit/miyoo_menu.c, miyoo_message_show); then the program exits with status 1. */
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -25,6 +27,7 @@
 #define ROM_SIZE 0x4000000u
 static const char us_sha1[] = "4cbadd3c4e0729dec46af64ad018050eada4f47a";
 static const char *const search_dirs_after_app[] = {"/mnt/SDCARD/Roms/N64"};
+static char bad_rom[640]; /* the last Conker ROM whose SHA-1 was not the US ROM's: its line for the screen */
 
 /* ------------------------------------------------------------------ SHA-1 (FIPS 180-1) */
 typedef struct {
@@ -144,6 +147,7 @@ static const unsigned char *open_checked(const char *path, int order) {
         host_log("[rom] %s: SHA-1 %s is not the US ROM's (%s). This port runs only the US release of Conker's Bad "
                  "Fur Day (NTSC, NFUE), unmodified; a European, a modified or a damaged ROM does not work.\n",
                  path, sha, us_sha1);
+        snprintf(bad_rom, sizeof bad_rom, "%s: SHA-1 %s is not the US ROM's.", path, sha);
         munmap(p, ROM_SIZE);
         return NULL;
     }
@@ -151,11 +155,15 @@ static const unsigned char *open_checked(const char *path, int order) {
     return p;
 }
 
+/* The log gets the reason and where the ROM goes (plus the command line's way); the screen, in play mode, the same
+ * text with the file that was checked and its SHA-1 when one was, until a button is pressed or 10 s pass. */
 static void no_rom(const char *why) {
-    char app[512];
-    host_log("[rom] %s\n[rom] Put the US ROM of Conker's Bad Fur Day (64 MB, .z64, .v64 or .n64, SHA-1 %s) in %s or in "
-             "/mnt/SDCARD/Roms/N64/, or give its path: conker-port <rom> [VIs].\n",
-             why, us_sha1, host_app_dir(app, sizeof app) ? app : "the program's folder");
+    char app[512], put[640], screen[1400];
+    snprintf(put, sizeof put, "Put the US ROM of Conker's Bad Fur Day (64 MB, .z64, .v64 or .n64, SHA-1 %s) in %s or in "
+             "/mnt/SDCARD/Roms/N64/", us_sha1, host_app_dir(app, sizeof app) ? app : "the program's folder");
+    host_log("[rom] %s\n[rom] %s, or give its path: conker-port <rom> [VIs].\n", why, put);
+    snprintf(screen, sizeof screen, "%s\n\n%s%s%s.", why, bad_rom, bad_rom[0] ? "\n\n" : "", put);
+    miyoo_message_show(screen, 10);
     host_exit(1);
 }
 

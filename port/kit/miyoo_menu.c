@@ -11,7 +11,9 @@
  *   - items for this phase: RESUME and EXIT GAME (no save states yet; volume and brightness stay the OS's, as in the
  *     kit's Miyoo menu). EXIT GAME asks ARE YOU SURE? (A) first, as the kit does, then the clean exit play mode has
  *     (the save written, the screen restored);
- *   - the game is paused by its caller (play.c: the virtual clock held, the sound stepped down to silence).
+ *   - the game is paused by its caller (play.c: the virtual clock held, the sound stepped down to silence);
+ *   - miyoo_message_show (ours, with the kit's font and colours): a message instead of the game when no US ROM
+ *     is found (host_rom.c), on a plain background, until a button is pressed or a time is up.
  * Keys: up/down choose, A (or START) activates (twice where it asks "Are you sure?"), B backs out of a question or
  * resumes, MENU resumes. A quit signal (the OS ending the game) closes the menu: the game loop then quits and saves.
  * Tests: PORT_MENU_SHOT=1 writes every picture the menu shows to PORT_OUT/menu_<n>.ppm (as composed, not turned).
@@ -208,4 +210,108 @@ int miyoo_menu_run(long frame) {
     else if (sRawOk) host_screen_present(sRaw, sRawW, sRawH, -1); /* the game's own picture again, undimmed */
     host_log("[menu] closed after %ld turns: %s\n", tick, exiting ? "EXIT GAME" : "resume");
     return exiting;
+}
+
+/// -------- a message instead of the game (host_rom.c: no US ROM found) --------
+/* The game has not started, so the screen and the keys are opened here (play mode only: headless, nothing is
+ * shown and the log has the text). A plain background, the game's title, `text` wrapped to the screen at the
+ * spaces (a "\n" ends a line, so "\n\n" leaves a blank one; the first line in the selection colour) and a hint
+ * line; shown until any button is pressed, a quit signal comes or max_seconds pass. The caller's host_exit closes
+ * the screen. Pictures to PORT_OUT with PORT_MENU_SHOT=1, as the menu's. */
+#define MSG_K 2                                                /* the text's scale: 16-pixel glyphs */
+#define MSG_MARGIN 32
+#define MSG_COLS ((SCREEN_W - 2 * MSG_MARGIN) / (8 * MSG_K))  /* 36 characters a line */
+#define MSG_LINES 17
+#define MSG_TOP 76
+#define MSG_LINE_H 20
+
+/* Wraps text into at most max lines of MSG_COLS characters at the spaces. A word longer than a line (a SHA-1) is
+ * cut into pieces as equal as can be, the first after a short word on the same line. Returns the number of lines. */
+static void line_done(char lines[][MSG_COLS + 1], int *n, int *len, int max) {
+    while (*len && lines[*n][*len - 1] == ' ') (*len)--;
+    lines[(*n)++][*len] = 0;
+    *len = 0;
+    if (*n < max) lines[*n][0] = 0;
+}
+static int wrap_text(const char *text, char lines[][MSG_COLS + 1], int max) {
+    int n = 0, len = 0;
+    lines[0][0] = 0;
+    while (*text && n < max) {
+        if (*text == '\n') {
+            line_done(lines, &n, &len, max);
+            text++;
+            continue;
+        }
+        if (*text == ' ') {
+            if (len && len < MSG_COLS) lines[n][len++] = ' ';
+            text++;
+            continue;
+        }
+        const char *end = text;
+        while (*end && *end != ' ' && *end != '\n') end++;
+        const int wl = (int)(end - text);
+        if (wl <= MSG_COLS) { /* on this line if it fits, else on the next */
+            if (len + wl > MSG_COLS) {
+                line_done(lines, &n, &len, max);
+                if (n >= max) break;
+            }
+            memcpy(lines[n] + len, text, (size_t)wl);
+            len += wl;
+            lines[n][len] = 0;
+        } else {
+            const int fresh = (wl + MSG_COLS - 1) / MSG_COLS; /* the pieces from a line of its own */
+            int room = MSG_COLS - len, pieces = 1 + (wl - room + MSG_COLS - 1) / MSG_COLS, at = 0;
+            if (len && (pieces > fresh || room < MSG_COLS / 2)) {
+                line_done(lines, &n, &len, max);
+                if (n >= max) break;
+                room = MSG_COLS;
+                pieces = fresh;
+            }
+            while (at < wl && n < max) {
+                int l = (wl - at + pieces - 1) / (pieces > 0 ? pieces : 1);
+                if (l > room) l = room;
+                memcpy(lines[n] + len, text + at, (size_t)l);
+                len += l;
+                lines[n][len] = 0;
+                at += l;
+                pieces--;
+                if (at < wl) {
+                    line_done(lines, &n, &len, max);
+                    room = MSG_COLS;
+                }
+            }
+        }
+        text = end;
+    }
+    if (n < max && (len || n == 0)) line_done(lines, &n, &len, max);
+    return n;
+}
+
+void miyoo_message_show(const char *text, int max_seconds) {
+    char lines[MSG_LINES][MSG_COLS + 1];
+    int n, quit = 0, pressed = 0;
+    long tick = 0;
+    unsigned long long t0;
+    if (host_env_long("PORT_PLAY", 0) <= 0) return; /* headless: the log has the text */
+    host_play_open();                                /* the screen and the quit signals (host_play.c) */
+    if (!host_screen_is_open() || !menu_init()) return;
+    host_keys_poll(0, &quit);                        /* opens the keys; those held at the start do not count */
+    host_keys_menu_mode(1);                          /* the key-downs from here on are queued for us */
+    n = wrap_text(text, lines, MSG_LINES);
+    fill(sDraw, 0, 0, SCREEN_W, SCREEN_H, C_PANEL);
+    text_centered(sDraw, 40, 3, TITLE, C_TEXT);
+    fill(sDraw, MSG_MARGIN, 60, SCREEN_W - 2 * MSG_MARGIN, 2, C_EDGE);
+    for (int i = 0; i < n; i++) text_at(sDraw, MSG_MARGIN, MSG_TOP + i * MSG_LINE_H, MSG_K, lines[i], i == 0 ? C_SEL : C_TEXT);
+    text_centered(sDraw, SCREEN_H - 28, 2, "ANY BUTTON: BACK TO THE MENU", C_DIM);
+    show();
+    host_log("[rom] the message is on the screen (%d lines) until a button is pressed or %d s pass\n", n, max_seconds);
+    t0 = host_now_ns();
+    while (!(quit = host_play_quit()) && !(pressed = host_keys_menu_next(tick) != 0) &&
+           host_now_ns() - t0 < (unsigned long long)max_seconds * 1000000000ull) {
+        tick++;
+        sleep_until(t0 + (unsigned long long)tick * (1000000000ull / FPS_MENU));
+    }
+    host_keys_menu_mode(0);
+    host_log("[rom] message closed after %.1f s: %s\n", (host_now_ns() - t0) / 1e9,
+             quit ? "a quit signal" : pressed ? "a button" : "the time is up");
 }

@@ -444,6 +444,8 @@ void host_screen_present(const unsigned *xrgb, int w, int h, long frame) {
     pthread_mutex_unlock(&sLock);
 }
 
+int host_screen_is_open(void) { return sOpen; }
+
 /* The last picture handed to the screen (the one waiting, else the one shown last) for the in-game menu's backdrop.
  * Only the game thread writes the buffers (host_screen_present), and it is the caller: reading one is safe. */
 int host_screen_last(unsigned *xrgb, int max_pixels, int *w, int *h) {

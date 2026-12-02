@@ -45,10 +45,12 @@ Ports list cached, so the new game is not listed yet: press **SELECT**, choose *
 refresh needed; both start the same game). It checks your ROM first (a few seconds), then the game begins.
 Your save goes to `Conker/conker.eep` on the card.
 
-If the game goes back to the menu after a few seconds, the file `App/ConkerNative/conker.log` on the card
-says why. Usually there is no ROM where the game looks, or it is not the US version: its SHA-1 must be
-`4cbadd3c4e0729dec46af64ad018050eada4f47a`. (The `._` files a Mac leaves beside the copied files do no
-harm; the game and Onion ignore them.)
+If a message comes up instead of the game, it found no ROM where it looks, or the ROM is not the US
+version: its SHA-1 must be `4cbadd3c4e0729dec46af64ad018050eada4f47a`. The message names the file it
+checked and where the ROM goes, and stays until you press a button (or for 10 seconds); then you are
+back in the menu. The same text, with more detail, is in `App/ConkerNative/conker.log` on the card, which
+also says why if the game ever goes back to the menu without a message. (The `._` files a Mac leaves
+beside the copied files do no harm; the game and Onion ignore them.)
 
 ## Controls
 
