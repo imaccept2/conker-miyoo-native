@@ -39,13 +39,16 @@ No `PORTS` folder in `Roms`? See "Don't see Ports?" below; until then the game s
 `launch.sh`. Any file name works. (If you keep N64 ROMs in `Roms/N64` for the miyoo64 games, the game
 finds it there too.)
 
-**4. Play.** Put the card back in the Miyoo and turn it on. Open **Games > Ports** and start
-**Conker's Bad Fur Day** (it is under **Apps** as **Conker (native)** too; both start the same game). It
-checks your ROM first (a few seconds), then the game begins. Your save goes to `Conker/conker.eep` on
-the card.
+**4. Play.** Put the card back in the Miyoo and turn it on. Open **Games > Ports**. Onion keeps its
+Ports list cached, so the new game is not listed yet: press **SELECT**, choose **Refresh roms**, and
+**Conker's Bad Fur Day** appears. Start it (it is under **Apps** as **Conker (native)** too, with no
+refresh needed; both start the same game). It checks your ROM first (a few seconds), then the game begins.
+Your save goes to `Conker/conker.eep` on the card.
 
-If the game does not start, the file `App/ConkerNative/conker.log` on the card says why. Usually the ROM
-is not the US version: its SHA-1 must be `4cbadd3c4e0729dec46af64ad018050eada4f47a`.
+If the game goes back to the menu after a few seconds, the file `App/ConkerNative/conker.log` on the card
+says why. Usually there is no ROM where the game looks, or it is not the US version: its SHA-1 must be
+`4cbadd3c4e0729dec46af64ad018050eada4f47a`. (The `._` files a Mac leaves beside the copied files do no
+harm; the game and Onion ignore them.)
 
 ## Controls
 
