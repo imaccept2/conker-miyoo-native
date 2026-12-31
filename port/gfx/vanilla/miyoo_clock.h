@@ -33,7 +33,8 @@ int miyoo_clock_restore_file(void);
 /* The clock now, in MHz, read from the PLL (0 if it cannot be read). */
 int miyoo_clock_mhz(void);
 /* PORT_CPU_MHZ=auto (play mode): start at 1200 MHz, then the watch's ticks pick the clock from the frames, between
- * lo and hi MHz (0: 800 and 1600; PORT_CPU_MIN, PORT_CPU_MAX). Returns the MHz read back (0 if nothing was changed).
+ * lo and hi MHz (PORT_CPU_MIN, PORT_CPU_MAX; 0: 800, and the model's cap: 1800 on a Mini Plus, 1500 on a Mini or
+ * when the model is not recognised as a Plus). Returns the MHz read back (0 if nothing was changed).
  * The rule is in miyoo_clock.c and ("Clock by scene"). */
 int miyoo_clock_auto(int lo, int hi);
 /* The watch's tick (host_play.c, every 250 ms in play mode): the frames shown since the last tick, those that took 3 or

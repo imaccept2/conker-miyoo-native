@@ -43,17 +43,29 @@ static int sWantMHz;          /* the setting (0: none) */
 static long sWantSetspeed;    /* scaling_setspeed as the setting left it (kHz) */
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 
-/* 283 Mini, 354 Mini Plus, 0 anything else (left alone) */
+/* 283 Mini, 354 Mini Plus, 0 anything else (left alone; Onion's 285, the Mini Flip, included). Onion's runtime.sh
+ * writes /tmp/deviceModel at boot from its own test (285 with the Flip's lid sensor, else 354 when the Plus's AXP
+ * power chip answers, else 283). PORT_MODEL=<number> stands in for the file (a test of the other model's branch;
+ * launch.sh reads it too). */
+static int sModelForced;
 static int model(void) {
     static int id = -1;
     if (id < 0) {
-        FILE *f = fopen("/tmp/deviceModel", "r"); /* Onion writes it at boot */
+        const char *t = getenv("PORT_MODEL");
         id = 0;
-        if (f) { if (fscanf(f, "%d", &id) != 1) id = 0; fclose(f); }
+        if (t && *t) { id = atoi(t); sModelForced = 1; }
+        else {
+            FILE *f = fopen("/tmp/deviceModel", "r"); /* Onion writes it at boot */
+            if (f) { if (fscanf(f, "%d", &id) != 1) id = 0; fclose(f); }
+        }
         if (id != 283 && id != 354) id = 0;
     }
     return id;
 }
+/* The scene clock's cap when none is given: 1800 on a Mini Plus (the clock the miyoo64 games hold there), 1500 on a
+ * Mini and on anything not recognised as a Plus (miyoo64's maintainer: a regular Mini runs the game at 1500). */
+static int default_cap(void) { return model() == 354 ? 1800 : 1500; }
+static const char *model_name(void) { return model() == 354 ? "Mini Plus" : model() == 283 ? "Mini" : "not recognised"; }
 
 static volatile uint16_t *map_pll(int *fd) {
     *fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
@@ -252,7 +264,7 @@ void miyoo_clock_keep(int woke, int paused) {
  *     again after 10 s without that;
  *   - nothing while the screen is off, the program was stopped or no frames come (the in-game menu, loading).
  * Steps: 400, 600, 800, 1000, 1100, 1200 (cpufreq's table), then every 100 MHz to 1800 (the PLL). Floor
- * PORT_CPU_MIN (800), cap PORT_CPU_MAX (1600), both rounded down to a step. The writes are made on the watch thread,
+ * PORT_CPU_MIN (800), cap PORT_CPU_MAX (without it 1800 on a Mini Plus, 1500 on a Mini), both rounded down to a step. The writes are made on the watch thread,
  * never on the game's or the renderer's; at most one change a tick. Every tick also counts the time at each clock
  * (fixed clocks too) for the report at exit. */
 static const int kSteps[] = { 400, 600, 800, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800 };
@@ -286,8 +298,9 @@ static int step_of(int mhz) { /* the highest step at or below mhz */
 
 int miyoo_clock_auto(int lo, int hi) {
     const char *r = getenv("PORT_CPU_RENDER_MS");
+    const int given = hi > 0;
     if (lo <= 0) lo = 800;
-    if (hi <= 0) hi = 1600;
+    if (!given) hi = default_cap();
     if (hi > MHZ_MAX) hi = MHZ_MAX;
     if (lo > hi) lo = hi;
     A.lo = step_of(lo);
@@ -297,9 +310,10 @@ int miyoo_clock_auto(int lo, int hi) {
     if (A.cur < A.lo) A.cur = A.lo;
     if (A.cur > A.hi) A.cur = A.hi;
     A.dwell = DWELL_MIN;
-    char why[96];
-    snprintf(why, sizeof why, "PORT_CPU_MHZ=auto: %d to %d MHz by the frames, renderer limit %d ms", kSteps[A.lo],
-             kSteps[A.hi], A.render_ms);
+    char why[200];
+    snprintf(why, sizeof why, "PORT_CPU_MHZ=auto: %d to %d MHz by the frames, the cap %s, renderer limit %d ms; model %d, "
+             "%s%s", kSteps[A.lo], kSteps[A.hi], given ? "from PORT_CPU_MAX" : "the model's default", A.render_ms,
+             model(), model_name(), sModelForced ? ", forced by PORT_MODEL" : "");
     const int now = miyoo_clock_set(kSteps[A.cur], why);
     A.on = now > 0; /* a Miyoo whose clock could be set */
     return now;

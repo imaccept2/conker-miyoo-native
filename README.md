@@ -86,10 +86,13 @@ Copying the download again brings it back. **Apps only?** Delete
 drag the folder itself over the old one: on a Mac, Finder's **Replace** would delete the old folder with
 your ROM in it.)
 
-**Speed and battery.** The CPU clock follows the scene, 800 to 1800 MHz: about 30 fps in nearly every
-scene, and about 4 hours on a full battery. A file `cpu-mhz` in `App/ConkerNative` fixes the clock
-instead (`1200`, `1800`, or `auto 1400` for a lower cap). `App/ConkerNative/launch.sh` documents the
-other files and the sound setup; the logs are in `App/ConkerNative`.
+**Speed and battery.** The CPU clock follows the scene, from 800 MHz up to a cap: 1800 MHz on a Mini
+Plus, 1500 MHz on a regular Mini (the model as Onion reports it; `launch.log` names the model and the
+cap). On a Mini Plus that gives about 30 fps in nearly every scene and about 4 hours on a full battery.
+The regular Mini is not a device this port was built on: miyoo64's maintainer ran it there at 1500 MHz,
+about 30 fps nearly the whole time. A file `cpu-mhz` in `App/ConkerNative` fixes the clock instead
+(`1200`, `1800`, or `auto 1400` for another cap). `App/ConkerNative/launch.sh` documents the other files
+and the sound setup; the logs are in `App/ConkerNative`.
 
 **Building the port.** `tools/miyoo/port-build.sh` builds the program with the toolchain image from
 `tools/miyoo/toolchain/Containerfile.miyoo` (the renderer uses the profile in `port/gfx/pgo`, made by

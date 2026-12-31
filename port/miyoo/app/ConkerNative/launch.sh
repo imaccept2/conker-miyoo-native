@@ -8,9 +8,11 @@
 # in-game menu (RESUME, EXIT GAME: the save is written first, then the program ends).
 # The CPU clock: the program sets it while it runs and puts the governor, min/max and the
 # clock back as it found them at every exit. Without a file "cpu-mhz" in this folder the clock follows the frames
-# ("auto": 800 MHz in light scenes, up to a cap of 1800 in heavy ones, the clock the miyoo64 games hold all the time
-# on a Mini Plus; measured on battery: 29.2 fps at 466 mA against 27.6 fps at 456 mA for a fixed 1200 MHz and 29.3 fps
-# at 480 mA for a fixed 1800). The file sets it otherwise: one number in MHz for a fixed clock (1200 is the stock
+# ("auto": 800 MHz in light scenes, up to a cap in heavy ones. The cap is 1800 on a Mini Plus, the clock the miyoo64
+# games hold all the time there; measured on battery: 29.2 fps at 466 mA against 27.6 fps at 456 mA for a fixed 1200 MHz
+# and 29.3 fps at 480 mA for a fixed 1800. On a regular Mini, and on anything not recognised as a Plus, the cap is
+# 1500. The model is the number Onion writes to /tmp/deviceModel at boot: 354 a Mini Plus, 283 a Mini, 285 a Mini
+# Flip; launch.log names the model and the cap). The file sets it otherwise: one number in MHz for a fixed clock (1200 is the stock
 # maximum, through cpufreq; 0 leaves the clock alone), or "auto" with another cap ("auto 1400"). Above 1200 (up to
 # 1800) the program writes the CPU's PLL as Onion's cpuclock does. After the program this script runs "./conker --clock-restore", which
 # puts the clock back from /tmp/conker-clock.saved if a killed program could not (otherwise it does nothing).
@@ -49,8 +51,25 @@ CAP=
 if [ ! -f "$DIR/cpu-mhz" ]; then MHZ=auto
 elif grep -qi '^ *auto' "$DIR/cpu-mhz" 2>/dev/null; then CAP=$MHZ; MHZ=auto
 fi
-if [ "$MHZ" = auto ]; then export PORT_CPU_MAX="${CAP:-1800}"; fi
-if [ -n "$MHZ" ]; then export PORT_CPU_MHZ="$MHZ"; echo "clock: cpu-mhz $MHZ${PORT_CPU_MAX:+ (cap $PORT_CPU_MAX)}" >> launch.log; fi
+# The model, as Onion tells it: its runtime.sh writes /tmp/deviceModel at boot (285 when the Mini Flip's lid sensor
+# is there, else 354 when the Plus's AXP power chip answers, else 283). PORT_MODEL stands in for the file (a test of
+# the other model's branch; the program reads it too). The default cap: 1800 on a Mini Plus, 1500 on a Mini and on
+# anything not recognised as a Plus (the program sets the clock only on a Mini or a Mini Plus).
+MODEL=${PORT_MODEL:-}
+[ -z "$MODEL" ] && [ -f /tmp/deviceModel ] && MODEL=$(tr -cd '0-9' < /tmp/deviceModel)
+case "$MODEL" in
+    354) MODEL_NAME="Mini Plus"; DEFCAP=1800 ;;
+    283) MODEL_NAME="Mini"; DEFCAP=1500 ;;
+    285) MODEL_NAME="Mini Flip"; DEFCAP=1500 ;;
+    *) MODEL_NAME="not recognised"; DEFCAP=1500 ;;
+esac
+echo "model: ${MODEL:-none} ($MODEL_NAME${PORT_MODEL:+, forced by PORT_MODEL}); the scene clock's default cap $DEFCAP MHz" >> launch.log
+CAPNOTE=
+if [ "$MHZ" = auto ]; then
+    export PORT_CPU_MAX="${CAP:-$DEFCAP}"
+    if [ -n "$CAP" ]; then CAPNOTE=" (cap $CAP, from the file cpu-mhz)"; else CAPNOTE=" (cap $DEFCAP, the default for this model)"; fi
+fi
+if [ -n "$MHZ" ]; then export PORT_CPU_MHZ="$MHZ"; echo "clock: cpu-mhz $MHZ$CAPNOTE" >> launch.log; fi
 CPU1=/sys/devices/system/cpu/cpu1/online
 [ -f "$CPU1" ] && [ "$(cat "$CPU1" 2>/dev/null)" = 0 ] && { echo 1 > "$CPU1"; } 2>/dev/null
 echo "cores online: $(cat /sys/devices/system/cpu/online 2>/dev/null); fb0 $(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null)" >> launch.log
